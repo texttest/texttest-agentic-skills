@@ -1,0 +1,136 @@
+---
+name: texttest-capturemock
+description: DRAFT. Add CaptureMock to a project's TextTest tests, so calls the program makes to other command-line tools (ffmpeg, git, cloud CLIs, ...) are recorded once and replayed afterwards, making tests fast, offline and repeatable. Use when TextTest tests need to stub out or record an external program, when setting up capturemockrc files, or when reading or fixing externalmocks / file_edits results. Install first with the texttest-install skill; write the tests themselves with the texttest skill.
+---
+
+# Record and replay external programs with CaptureMock in TextTest
+
+> **Draft.** The parts marked *verified* were tried on a real machine (Windows, TextTest installer,
+> CaptureMock 2.11.0). The rest comes from the CaptureMock documentation and source, and is still to be
+> tried. Update this skill as you find out more: move things into *verified*, and fix what was wrong.
+
+CaptureMock sits between the program under test and the outside world. When **recording**, it runs
+the real external command and saves the call and its results in the test. When **replaying**, it
+answers from the recording, so the real command isn't run, and doesn't even need to be installed.
+TextTest then compares the recorded calls like any other result, so a test also fails if the program
+calls the external tool differently.
+
+It can intercept command-line programs (this skill), Python modules (`[python]`, not yet tried) and
+client-server traffic such as HTTP (not yet tried).
+
+Before starting, CaptureMock must be installed where TextTest can import it (see the
+**texttest-install** skill). If it isn't, tests fail with *"Test requires CaptureMock to be installed,
+but the capturemock module could not be found"*.
+
+## Decide what to intercept
+
+Intercept the program's boundary with things that are slow, need special set-up, or give different
+answers on different machines or at different times. Keep the program's own logic running for real:
+that's what the test is for.
+
+A command can only be intercepted if:
+- **The program finds it through PATH.** CaptureMock puts a stand-in for it first on PATH. A command
+  called by absolute path (`/usr/bin/ffmpeg`, `C:\tools\ffmpeg.exe`) can't be intercepted. If the code
+  does that, change it to use the bare name, or to look it up on PATH.
+- **On Windows, it isn't in `C:\Windows\System32`** (*verified*: intercepting `hostname` recorded
+  nothing). The stand-in is an `.exe` on PATH, but Windows looks in System32 before PATH when it starts
+  a program. Separately installed programs (git, ffmpeg, ...) are fine.
+
+## Set up (verified)
+
+1. **Turn it on** in the application's `config.<app>`:
+   ```
+   import_config_file:capturemock_config
+   ```
+
+2. **Say what to intercept** in a file `capturemockrc.<app>`. It's an INI-style file:
+   ```
+   [command line]
+   intercepts = ffmpeg,ffprobe
+   ```
+   Put it in the suite's **top folder**, next to `config.<app>`: in a test's own folder it was ignored.
+   (Not yet tried: in a sub-suite's folder, to intercept only for that suite.)
+
+3. **Filter the sandbox path out of the recorded calls.** Command lines often contain absolute paths
+   inside the sandbox, which is a new folder every run. Add to `[run_dependent_text]` in the config:
+   ```
+   externalmocks:{INTERNAL writedir}{REPLACE <sandbox>}
+   externalmocks:\\{REPLACE /}
+   ```
+   Without this, replay still works, but the test fails on the differing path. The second line makes
+   results recorded on Windows match on macOS and Linux. Check that the file really contains `\\`:
+   shell heredocs can turn it into `\`. Add filters for anything else in the recorded output that
+   changes between runs or machines, such as version numbers or timings.
+
+## Record, approve, replay (verified)
+
+1. **Record** with real commands available on PATH:
+   ```
+   texttestc -d <suite folder> -a <app> -con -rectraffic 1 -t <test>
+   ```
+   `-rectraffic` takes `0` replay (the default), `1` record everything again, `2` mixed (replay what's
+   recorded, record anything new) or `3` disable CaptureMock (*only 1 and the default were tried*).
+   A new test reports `FAILED ... new results in externalmocks,stderr,stdout`.
+
+2. **Read the recording before approving**, in `externalmocks.<app>`. Each call is a `<-CMD:` line,
+   followed by what came back:
+   ```
+   <-CMD:git config --file C:\...\sandbox\settings.cfg user.name "Test Person"
+   ->FIL:settings.cfg
+   ```
+   `->OUT:` is its standard output and `->FIL:` a file it wrote (see below). From the source but not
+   yet seen: `->ERR:` is standard error and `->EXC:` a non-zero exit code. Check that it calls what you
+   expect, with the arguments you expect. This is now part of what the test checks.
+
+3. **Replay** by running normally, without `-rectraffic`. The recorded answers are used.
+
+4. **Prove the replay is real** (do this once per new setup). Either run with the real command removed
+   from PATH, or edit an answer in the recording (e.g. change an `->OUT:` line) and check the program's
+   output changes to match. Don't approve that change: put the line back.
+
+Replay doesn't need the command line to match exactly (*verified*: a call whose sandbox path differed
+from the recording still replayed). Setting `use_exact_matching = true` in a `[general]` section of the
+rc file makes it strict (*not tried*).
+
+## Files the command writes (verified, with one small file)
+
+When a command writes files, CaptureMock saves copies in the test's `file_edits/` folder when
+recording, and recreates them when replaying, so the rest of the program finds them as usual. It's
+recorded as a `->FIL:<name>` line.
+
+It only watches paths it can see in the command line: **absolute paths** given as arguments
+(including `--option=/path`), and **relative paths that already exist** before the command runs. A
+new output file given as a relative path isn't captured, so pass absolute paths to the command (e.g.
+`os.path.abspath(...)` in the program), or give the command an existing output folder.
+
+Points to watch:
+- **Big outputs** (e.g. rendered videos) would be copied into the test folder and checked in.
+  Make the test inputs small, so the outputs are small too, or leave those paths out with
+  `ignore_edits` in the `[command line]` section (*not tried*).
+- `file_edits/` holds the recorded files, not compared results: changing one changes what the program
+  reads on replay, as when proving the replay above.
+
+## Re-recording
+
+Record again (`-rectraffic 1`) when the program starts calling a command differently, or when the real
+tool's behaviour should be checked again (e.g. a new version). Then compare the new `externalmocks`
+with the old before approving. That shows exactly what changed in how the program uses the tool.
+
+Not yet known: what a plain replay run does when the program makes a call that isn't in the recording.
+Find out, and write it here.
+
+## Other rc file settings (from the source, not tried)
+
+- `[<command name>]` sections, e.g. `[ffmpeg]`, for settings on one command: `environment` (environment
+  variables to record with the call), `asynchronous` (it keeps running in the background), `encoding`.
+- `[general]`: `use_exact_matching` (see above), `record_timestamps`.
+- `[python]`: `intercepts = module.function,...` records calls into Python modules in
+  `pythonmocks.<app>`. This only works for programs written in Python.
+
+## Still to find out
+
+- Intercepting only in some suites (a `capturemockrc` in a sub-suite folder).
+- Replay of a call that isn't recorded; mixed mode in practice.
+- `->ERR:` and `->EXC:` in practice: a failing command, and the program's error handling.
+- Large binary file edits, and `ignore_edits`.
+- Behaviour on macOS and Linux.
