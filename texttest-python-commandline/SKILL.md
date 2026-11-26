@@ -107,6 +107,16 @@ Common filters:
 - Dates and times, and file modified times. Copied test data may or may not keep the original
   timestamp.
 
+Filters apply to one file stem each. When stderr also shows paths (e.g. error messages naming the
+input file), repeat the filters with `stderr:` (*verified*).
+
+**Noisy tools on stderr:** some tools the program calls (e.g. ffmpeg) print a banner and statistics on
+stderr that change with the tool's version. Prefer making the program quieter (for ffmpeg, `-loglevel
+warning`) over filtering all of stderr. Real warnings then still show and fail the test, and users see
+less noise too. This changes the program, so ask the user first. Warnings may still contain memory
+addresses, e.g. `[aac @ 0000024431190880]`. Filter them with
+`stderr: @ [0-9a-fA-F]+\]{REPLACE  @ <address>]}` (*verified*).
+
 **Pitfall:** the regex needs `\\` for a literal backslash. A single `\` before `{` silently turns into
 an escaped brace. Shell heredocs can also lose backslashes, so read the config file back after writing
 it.
@@ -129,7 +139,8 @@ it.
   - `-t <name pattern>`: run only some tests. `-ts <suite>` runs one suite, e.g. `-ts find_recording`
     (*verified*).
   - `-keeptmp`: keep the sandboxes, in `~/.texttest/tmp/<app>.<timestamp>/<app>/<suite>/<test>/`.
-    Without it, the sandbox is deleted at the end, even for failed tests. Delete them afterwards.
+    Without it, the sandbox is deleted at the end, even for failed tests. Delete the ones you kept
+    afterwards, by name. The folder may hold the user's own kept runs, so don't delete everything in it.
 - **Approving by hand** (*verified*): run with `-keeptmp < /dev/null`, read the new `stdout.<app>`,
   `stderr.<app>` and `exitcode.<app>` in the sandbox, and copy the right ones into the test folder.
   This is the same as approving, and lets you read everything before deciding.
@@ -147,6 +158,8 @@ pass on the machine that recorded the results. After setting up a feature, show 
   is missing.
 - **Config overrides** (such as a suite's executable): temporarily change the default to something
   else and confirm the tests still pass.
+- **Collated reports:** temporarily give the test an option that should break the result, and check
+  the test fails with differences in the report. Then put the option back.
 
 ## One executable per suite
 
@@ -167,9 +180,71 @@ Quirks:
   may also load the suite's `config.<app>` as a separate application and print "Rejected Application ...
   does not exist".
 
-## One scenario per test
+## Test Design Guidelines
 
-If a scenario needs the command run several ways (e.g. passing, and each of its warnings), make one
-test for each, with its own `options.<app>`, not one test with a driver script that runs them all. A
-combined test was tried and rejected by the user as confusing: the outputs run together, and one exit
-code stands for several runs.
+A test is one logical scenario: one data setup and run of the command. Before adding a new test, ask
+whether its `options.<app>` and data differ from existing tests. If it would be the same, 
+consider improving the existing test instead, with approved output.
+- **Several checks of one run belong in one test.** Check them all through that run's stdout, stderr,
+  exit code and collated files, e.g. one report with a section per check (see "Checking files the
+  program writes"). Several tests with identical options that differ only in what they collate or
+  check were rejected by the user: they repeat the same act and run it once per test.
+- **Several runs belong in several tests.** If a scenario needs the command run several ways (e.g.
+  passing, and each of its warnings), make one test for each, not one test with a driver script that
+  runs them all. A combined test was tried and rejected by the user as confusing: the outputs run
+  together, and one exit code stands for several runs.
+
+## Checking files the program writes
+
+TextTest compares only stdout, stderr and the exit code unless you collate other files. `[collate_file]`
+copies a file from the sandbox to a result file `<stem>.<app>`, and `[collate_script]` turns it into
+text first. That's how you check a binary output (a video, an image, a database): a script measures it
+and prints a text report.
+
+```
+# the test's config.<app>
+[collate_file]
+report:out/result.mp4
+[collate_script]
+report:uv run --quiet --project ${TEXTTEST_ROOT}/.. python ${TEXTTEST_ROOT}/measure.py sound pictures
+```
+
+How it behaves (*verified*):
+- **The collated file's path is added as the script's last argument,** after any arguments written in
+  the config. So a script `measure.py SECTION... FILE` works as-is.
+- The script runs **in the test's sandbox**, `${TEXTTEST_ROOT}` is expanded, and stdin is empty.
+- Its stdout becomes `report.<app>`. Its stderr goes to `framework_tmp/report.collate_errs` in the kept
+  sandbox, not into the results, so look there when the report is empty or missing.
+- A failing script, or a missing file, shows up as a missing or changed `report.<app>`, so the test fails.
+
+Writing the measuring script:
+- **Print values rounded, or as verdicts with thresholds** (e.g. `-22 LUFS: the same level as the
+  source`, `halfway: a blend of both pictures`), not raw measurements. Raw values change with library
+  versions and platforms, and every change would need re-approving.
+- **Measure first, then choose the thresholds,** so there's a wide margin between a good result and the
+  threshold. Write the margins down for whoever reads the test later.
+- **Compare with the inputs the output was made from**, in the shared test data, instead of hard-coding
+  expected numbers where you can.
+- **Check it catches a fault:** run the command once with a deliberately wrong option and see the
+  report change. A comparison against something missing can look like a perfect match. In one case,
+  a reference video shorter than the output produced an empty frame, which measured as "no difference".
+  Make missing data an error, not zero.
+
+## Input from an earlier step
+
+A test runs one command. When that command needs the output of another one (step 2 of a pipeline needs
+step 1's result), check in a copy of step 1's output as test data and copy it in with
+`copy_test_path`. Write down in the data folder how it was made, so it can be re-made. A side benefit is
+that changes to step 1 can't break step 2's tests. Ask the user before checking in large binary files.
+
+**Check git can see new test data:** a `.gitignore` rule for the project's work folder (e.g. `output/`
+without a leading `/`) also matches a folder of that name under `tests/data/`. Run `git status` or
+`git check-ignore -v <file>` after adding data. Anchor the rule (`/output/`) if it should only match
+the top-level folder.
+
+**Testing "the input is missing":** git doesn't keep empty folders, so a test can't have an empty
+folder of its own to override the shared data. Point the program at a folder that doesn't exist
+instead, in the test's `environment.<app>` (*verified*):
+```
+MY_WORK_DIR:$TEXTTEST_SANDBOX/empty_work_dir
+```
