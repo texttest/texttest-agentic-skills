@@ -15,7 +15,7 @@ answers from the recording, so the real command isn't run, and doesn't even need
 TextTest then compares the recorded calls like any other result, so a test also fails if the program
 calls the external tool differently.
 
-It can intercept command-line programs (this skill), Python modules (`[python]`, not yet tried) and
+It can intercept command-line programs (this skill), Python functions (`[python]`, see below) and
 client-server traffic such as HTTP (not yet tried).
 
 Before starting, CaptureMock must be installed where TextTest can import it (see the
@@ -163,13 +163,38 @@ with the old before approving. That shows exactly what changed in how the progra
 Not yet known: what a plain replay run does when the program makes a call that isn't in the recording.
 Find out, and write it here.
 
+## Python functions, e.g. a web API (verified)
+
+For a program written in Python, CaptureMock can record calls to one of its functions and replay
+what they returned. Use it for HTTPS APIs called from Python (urllib, requests), which the command
+line interception can't see. *Verified* on a tool that fetches a record from Airtable:
+
+```
+[python]
+intercepts = mypackage.api_client.fetch_record
+```
+
+- **CaptureMock must be importable by the program's own Python**, e.g. a dev dependency of the
+  project (`uv add --dev capturemock`). TextTest puts a `sitecustomize.py` on `PYTHONPATH` that
+  calls `capturemock.process_startup()` when Python starts; you don't need to write one. That
+  worked through `uv run` too.
+- **It replaces the module with a stand-in when it's imported**, so it intercepts calls from
+  *other* modules (`from mypackage.api_client import fetch_record`), not calls within the same
+  module. Pick a function that the code you're testing calls from outside its module.
+- **Pick a function whose arguments contain no secrets.** The call is recorded with its arguments'
+  `repr`, e.g. `<-PYT:mypackage.api_client.fetch_record(VideoId(prefix='AD', ...), whole_table=True)`,
+  and the return value as `->RET:` (a Python literal). If the function loads the API token itself,
+  the token never reaches the recording, and on replay the function isn't run, so no token is
+  needed. Prove it: replay with an invalid token set, which a real call would reject.
+- The recording is `pythonmocks.<app>`, recorded and approved with `-rectraffic 1` like command lines.
+  Read it before approving: it holds whatever the API returned, e.g. private links.
+- Tests that don't call the function are unaffected, so the rc file can stay in the suite's top folder.
+
 ## Other rc file settings (from the source, not tried)
 
 - `[<command name>]` sections, e.g. `[ffmpeg]`, for settings on one command: `environment` (environment
   variables to record with the call), `asynchronous` (it keeps running in the background), `encoding`.
 - `[general]`: `use_exact_matching` (see above), `record_timestamps`.
-- `[python]`: `intercepts = module.function,...` records calls into Python modules in
-  `pythonmocks.<app>`. This only works for programs written in Python.
 
 ## Still to find out
 
