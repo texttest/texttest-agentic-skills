@@ -1,6 +1,6 @@
 ---
-name: texttest-capturemock
-description: DRAFT. Add CaptureMock to a project's TextTest tests, so calls the program makes to other command-line tools (ffmpeg, git, cloud CLIs, ...) are recorded once and replayed afterwards, making tests fast, offline and repeatable. Use when TextTest tests need to stub out or record an external program, when setting up capturemockrc files, or when reading or fixing externalmocks / file_edits results. Install first with the texttest-install skill; write the tests themselves with the texttest skill.
+name: texttest-setup-capturemock
+description: DRAFT. Add CaptureMock to a project's TextTest tests, so calls the program makes to other command-line tools (ffmpeg, git, cloud CLIs, ...) are recorded once and replayed afterwards, making tests fast, offline and repeatable. Use when TextTest tests need to stub out or record an external program, when setting up capturemockrc files, or when reading or fixing externalmocks / file_edits results. Install first with the texttest-install skill; write the tests themselves with the texttest-python-commandline skill.
 ---
 
 # Record and replay external programs with CaptureMock in TextTest
@@ -21,6 +21,20 @@ client-server traffic such as HTTP (not yet tried).
 Before starting, CaptureMock must be installed where TextTest can import it (see the
 **texttest-install** skill). If it isn't, tests fail with *"Test requires CaptureMock to be installed,
 but the capturemock module could not be found"*.
+
+## Decide whether CaptureMock is worth it
+
+Measure first: time the test with the real command, and look at how big the recording would be.
+CaptureMock pays off when the real call is **slow, needs credentials or a network, changes something
+outside the sandbox** (uploads, copies to a shared drive, sends messages), **or answers differently on
+different machines or days**. It doesn't pay off for a quick local tool on small test inputs.
+
+*Verified example* (a video-editing tool running ffmpeg on a 5-second test clip): running real ffmpeg took
+about 5 s through TextTest, and replaying took about 8 s, so CaptureMock was *slower*. The recording
+would have added 5.2 MB of binary `file_edits` to git, and the program had to change to be
+interceptable (see "Binary output on stdout"). The suite went back to real ffmpeg. What you give up
+that way: the tests need the tool installed, and its output can differ between versions and platforms.
+Rounding or filtering the numbers in the program's output is cheaper than storing recordings.
 
 ## Decide what to intercept
 
@@ -59,8 +73,15 @@ A command can only be intercepted if:
    ```
    Without this, replay still works, but the test fails on the differing path. The second line makes
    results recorded on Windows match on macOS and Linux. Check that the file really contains `\\`:
-   shell heredocs can turn it into `\`. Add filters for anything else in the recorded output that
-   changes between runs or machines, such as version numbers or timings.
+   shell heredocs can turn it into `\` (*verified*: it happened).
+
+   If the program uses Python's `tempfile`, point `TMP`, `TEMP` and `TMPDIR` at `$TEXTTEST_SANDBOX` in
+   `environment.<app>`, and filter the random folder names too (*verified*):
+   ```
+   externalmocks:tmp[a-z0-9_]{8}{REPLACE <tmp>}
+   ```
+   Add filters for anything else in the recorded output that changes between runs or machines, such
+   as version numbers or timings.
 
 ## Record, approve, replay (verified)
 
@@ -69,8 +90,13 @@ A command can only be intercepted if:
    texttestc -d <suite folder> -a <app> -con -rectraffic 1 -t <test>
    ```
    `-rectraffic` takes `0` replay (the default), `1` record everything again, `2` mixed (replay what's
-   recorded, record anything new) or `3` disable CaptureMock (*only 1 and the default were tried*).
+   recorded, record anything new) or `3` disable CaptureMock and run the real commands (*1, 3 and the
+   default were tried*; `3` is handy for timing the test against the real tool).
    A new test reports `FAILED ... new results in externalmocks,stderr,stdout`.
+   With `-con`, texttestc then waits at a "View details(v), Approve Version rectraffic(1), Approve(a)
+   ..." prompt; `a` is the plain approve. From a script or an agent, give it `< /dev/null` (it carries
+   on, and deletes the sandbox; with stdin left open it waits forever), and add `-keeptmp` to keep the
+   sandbox for reading (*verified*).
 
 2. **Read the recording before approving**, in `externalmocks.<app>`. Each call is a `<-CMD:` line,
    followed by what came back:
@@ -85,14 +111,29 @@ A command can only be intercepted if:
 3. **Replay** by running normally, without `-rectraffic`. The recorded answers are used.
 
 4. **Prove the replay is real** (do this once per new setup). Either run with the real command removed
-   from PATH, or edit an answer in the recording (e.g. change an `->OUT:` line) and check the program's
-   output changes to match. Don't approve that change: put the line back.
+   from PATH (*verified*: works, and the program's own `shutil.which("ffmpeg")` check still passes,
+   because it finds CaptureMock's stand-in), or edit an answer in the recording (e.g. change an
+   `->OUT:` line) and check the program's output changes to match. Don't approve that change: put the
+   line back.
 
 Replay doesn't need the command line to match exactly (*verified*: a call whose sandbox path differed
 from the recording still replayed). Setting `use_exact_matching = true` in a `[general]` section of the
 rc file makes it strict (*not tried*).
 
-## Files the command writes (verified, with one small file)
+## Binary output on stdout doesn't work (verified)
+
+A command whose standard output is binary (e.g. `ffmpeg ... -f rawvideo -`, read through a pipe) is
+garbled by the stand-in **even while recording**: the program gets wrong data, and `->OUT:` is full of
+mangled bytes. Look for this: the program's output looks plausible but wrong (in the example, every
+measurement came out as 0.0).
+
+The fix is to change the program so the command writes to a file instead (an absolute path, e.g. in a
+`tempfile.TemporaryDirectory()`), and reads the file. CaptureMock then records it as a file edit
+(*verified*, it works). But that changes the real tool for the tests' sake: it no longer streams, and
+needs temporary disk space. Weigh that against not intercepting the command at all (see "Decide
+whether CaptureMock is worth it").
+
+## Files the command writes (verified, with small and 1.7 MB binary files)
 
 When a command writes files, CaptureMock saves copies in the test's `file_edits/` folder when
 recording, and recreates them when replaying, so the rest of the program finds them as usual. It's
@@ -102,6 +143,9 @@ It only watches paths it can see in the command line: **absolute paths** given a
 (including `--option=/path`), and **relative paths that already exist** before the command runs. A
 new output file given as a relative path isn't captured, so pass absolute paths to the command (e.g.
 `os.path.abspath(...)` in the program), or give the command an existing output folder.
+
+Identical calls aren't merged: three identical calls that each write `frames.rgb` are saved as
+`frames.rgb`, `frames.rgb.edit_2` and `frames.rgb.edit_3`, each a full copy (*verified*).
 
 Points to watch:
 - **Big outputs** (e.g. rendered videos) would be copied into the test folder and checked in.

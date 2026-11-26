@@ -75,6 +75,7 @@ stdout:\d{4}-\d\d-\d\d \d\d:\d\d{REPLACE <timestamp>}
   through `uv run --project` works the same on Windows, macOS and Linux. It doesn't depend on
   `.venv/Scripts` vs `.venv/bin`, and the virtual environment doesn't need activating.
 - **Exit codes** are recorded in `exitcode.<app>` automatically, so a changed exit code fails the test.
+  The file is only written when the code isn't 0 (*verified*); no `exitcode.<app>` means exit 0.
 
 ## Test data and the sandbox
 
@@ -123,8 +124,15 @@ it.
   - `texttestc -d tests -a yt -con`: console mode, for agents. It asks about each failed test:
     `View details(v), Approve(a) or continue(any other key)?`. Pipe the answers in, e.g.
     `printf 'v\nq\n' | texttestc ...` to see the differences, and `printf 'a\n' | ...` to approve.
-  - `-t <name pattern>`: run only some tests.
-  - `-keeptmp`: keep the sandboxes, in `~/.texttest/tmp/<app>.<timestamp>/`. Delete them afterwards.
+    **Always give it some stdin**: if stdin stays open (e.g. `texttestc ... | tail`), it waits at the
+    prompt forever. `< /dev/null` answers "continue" to every prompt (*verified*).
+  - `-t <name pattern>`: run only some tests. `-ts <suite>` runs one suite, e.g. `-ts find_recording`
+    (*verified*).
+  - `-keeptmp`: keep the sandboxes, in `~/.texttest/tmp/<app>.<timestamp>/<app>/<suite>/<test>/`.
+    Without it, the sandbox is deleted at the end, even for failed tests. Delete them afterwards.
+- **Approving by hand** (*verified*): run with `-keeptmp < /dev/null`, read the new `stdout.<app>`,
+  `stderr.<app>` and `exitcode.<app>` in the sandbox, and copy the right ones into the test folder.
+  This is the same as approving, and lets you read everything before deciding.
 - **A new test's first run** reports "FAILED ... new results in exitcode,stderr,stdout". Read the new
   output and check it's right **before** approving. Approving decides what the test checks.
 
@@ -149,12 +157,19 @@ When a project has several command-line scripts, give each suite its own `config
 executable:${TEXTTEST_ROOT}/../src/mypkg/recordings/cli.py
 ```
 
-The test's `options.<app>` then holds only that command's arguments. 
-Two quirks:
+The test's `options.<app>` then holds only that command's arguments.
+Quirks:
 - **The root `config.<app>` must still define an `executable`.** TextTest refuses to load the
   application without one. Point it at one of the commands and comment that suites override it.
+- **A test can override it too**, with a `config.<app>` in the test's own folder (*verified*). Use
+  this sparingly: for a test that runs a different command, not to wrap the usual one.
 - **Build suite paths from `${TEXTTEST_ROOT}`, never relative to the suite folder.** Otherwise TextTest
   may also load the suite's `config.<app>` as a separate application and print "Rejected Application ...
   does not exist".
 
+## One scenario per test
 
+If a scenario needs the command run several ways (e.g. passing, and each of its warnings), make one
+test for each, with its own `options.<app>`, not one test with a driver script that runs them all. A
+combined test was tried and rejected by the user as confusing: the outputs run together, and one exit
+code stands for several runs.
