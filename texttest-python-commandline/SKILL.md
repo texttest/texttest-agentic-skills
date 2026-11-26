@@ -110,6 +110,11 @@ Common filters:
 Filters apply to one file stem each. When stderr also shows paths (e.g. error messages naming the
 input file), repeat the filters with `stderr:` (*verified*).
 
+- **A filter without `{REPLACE ...}` deletes each whole line it matches** (*verified*). Use it for lines
+  whose number varies between machines, e.g. a warning printed once per CPU thread.
+- **A suite's `[run_dependent_text]` adds to the root config's,** not replaces it (*verified*). So keep
+  general filters in the root and put ones that concern a single command in its suite.
+
 **Noisy tools on stderr:** some tools the program calls (e.g. ffmpeg) print a banner and statistics on
 stderr that change with the tool's version. Prefer making the program quieter (for ffmpeg, `-loglevel
 warning`) over filtering all of stderr. Real warnings then still show and fail the test, and users see
@@ -158,8 +163,8 @@ pass on the machine that recorded the results. After setting up a feature, show 
   is missing.
 - **Config overrides** (such as a suite's executable): temporarily change the default to something
   else and confirm the tests still pass.
-- **Collated reports:** temporarily give the test an option that should break the result, and check
-  the test fails with differences in the report. Then put the option back.
+- **Printers:** temporarily give the test an option that makes a small visible change, and check the
+  test fails with differences in the printout. Then put the option back.
 
 ## One executable per suite
 
@@ -186,7 +191,7 @@ A test is one logical scenario: one data setup and run of the command. Before ad
 whether its `options.<app>` and data differ from existing tests. If it would be the same, 
 consider improving the existing test instead, with approved output.
 - **Several checks of one run belong in one test.** Check them all through that run's stdout, stderr,
-  exit code and collated files, e.g. one report with a section per check (see "Checking files the
+  exit code and collated files, e.g. a printout of the file it writes (see "Checking files the
   program writes"). Several tests with identical options that differ only in what they collate or
   check were rejected by the user: they repeat the same act and run it once per test.
 - **Several runs belong in several tests.** If a scenario needs the command run several ways (e.g.
@@ -198,37 +203,52 @@ consider improving the existing test instead, with approved output.
 
 TextTest compares only stdout, stderr and the exit code unless you collate other files. `[collate_file]`
 copies a file from the sandbox to a result file `<stem>.<app>`, and `[collate_script]` turns it into
-text first. That's how you check a binary output (a video, an image, a database): a script measures it
-and prints a text report.
+text first. That's how you check a binary output (a video, an image, a database): a **printer** script
+prints it as text that a diff can show.
+
+The collate script belongs in the root `config.<app>`, keyed by a stem. Each test then names only the
+file it produces:
 
 ```
+# tests/config.<app>
+[collate_script]
+video:uv run --quiet --project ${TEXTTEST_ROOT}/.. python ${TEXTTEST_ROOT}/print_video.py
+
 # the test's config.<app>
 [collate_file]
-report:out/result.mp4
-[collate_script]
-report:uv run --quiet --project ${TEXTTEST_ROOT}/.. python ${TEXTTEST_ROOT}/measure.py sound pictures
+video:out/result.mp4
 ```
 
 How it behaves (*verified*):
 - **The collated file's path is added as the script's last argument,** after any arguments written in
-  the config. So a script `measure.py SECTION... FILE` works as-is.
+  the config.
 - The script runs **in the test's sandbox**, `${TEXTTEST_ROOT}` is expanded, and stdin is empty.
-- Its stdout becomes `report.<app>`. Its stderr goes to `framework_tmp/report.collate_errs` in the kept
-  sandbox, not into the results, so look there when the report is empty or missing.
-- A failing script, or a missing file, shows up as a missing or changed `report.<app>`, so the test fails.
+- Its stdout becomes `video.<app>`. Its stderr goes to `framework_tmp/video.collate_errs` in the kept
+  sandbox, not into the results, so look there when the printout is empty or missing.
+- A failing script, or a missing file, shows up as a missing or changed `video.<app>`, so the test fails.
 
-Writing the measuring script:
-- **Print values rounded, or as verdicts with thresholds** (e.g. `-22 LUFS: the same level as the
-  source`, `halfway: a blend of both pictures`), not raw measurements. Raw values change with library
-  versions and platforms, and every change would need re-approving.
-- **Measure first, then choose the thresholds,** so there's a wide margin between a good result and the
-  threshold. Write the margins down for whoever reads the test later.
-- **Compare with the inputs the output was made from**, in the shared test data, instead of hard-coding
-  expected numbers where you can.
-- **Check it catches a fault:** run the command once with a deliberately wrong option and see the
-  report change. A comparison against something missing can look like a perfect match. In one case,
-  a reference video shorter than the output produced an empty frame, which measured as "no difference".
-  Make missing data an error, not zero.
+Writing the printer:
+- **Print everything important about the file, and nothing about the test.** No options, no expected
+  values, no reference files, no verdicts like "as expected". The point of an approval test is that
+  it checks everything, and a person judges it once when approving. A script that picks particular
+  things to check, at times or places chosen for one test, is a set of assertions: it misses whatever
+  it wasn't told to look at, and can't be reused. The user rejected exactly that.
+- **Render it so changes show up in a diff.** For a video: its streams; a timeline with one character
+  per short interval for how much the picture changes and how loud the sound is (cuts, fades,
+  silences); and a character thumbnail of the picture at regular times, each cell the nearest colour
+  in a fixed palette with a legend. Pick palette colours the files actually contain, e.g. brand
+  colours, so they print as distinct characters.
+- **The user approves the first printout after looking at the real file** (watching the video). From
+  then on, the printout has to be detailed enough that a visible change fails the test.
+- **Test its sensitivity, and say what you found.** Make variants with small visible changes (a 2%
+  shift, a slightly different colour, a timing 0.1 s later) and count the printout lines that change.
+  Every one should change something. Also make variants that look the same but are encoded
+  differently. Changes there are false alarms, which is what an upgrade of the encoding library will
+  cause. In one case, timelines stayed identical but 15–20 thumbnail cells flipped where a gradient sat
+  between two palette colours. Sensitivity comes first; tell the user how the false alarms look so
+  they can re-approve them quickly.
+- **Make missing data an error, not zero.** A comparison with an empty frame can look like a perfect
+  match.
 
 ## Input from an earlier step
 
