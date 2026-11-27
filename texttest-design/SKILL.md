@@ -1,6 +1,6 @@
 ---
 name: texttest-design
-description: How to design TextTest (texttest.org) approval tests - what one test is, choosing scenarios and test data, what to compare, printers, filtering run-dependent text, reading a set of failures, and keeping results passing on Windows, macOS and Linux and across tool versions. Use when planning, writing or reviewing TextTest tests, when writing or tuning a printer or test rig, when many tests fail at once, when approved results fail on another machine, platform or tool version, or when deciding what to filter.
+description: How to design TextTest (texttest.org) approval tests - what one test is, choosing scenarios and test data, what to compare, printers, filtering run-dependent text, reading a set of failures, and keeping results passing on Windows, macOS and Linux and across tool versions. Use when planning, writing or reviewing TextTest tests, when writing or tuning a printer or test rig, when many tests fail at once, when approved results fail on another machine, platform or tool version, when deciding what to filter, or when a test shows a bug that won't be fixed yet.
 ---
 
 # Designing TextTest approval tests
@@ -238,7 +238,7 @@ pattern usually says what kind of change it is.
 | Fewer tests fail than you'd expect from the change | The suite doesn't cover it. Add a test before approving anything. |
 
 Then decide, test by test or group by group: is the new output **right** (approve), **wrong** (it's a
-bug: fix the code, don't approve), or **not for you to decide** (a changed label, a new banner: ask the
+bug: fix the code, don't approve; if it can't be fixed now, see "Known bugs" below), or **not for you to decide** (a changed label, a new banner: ask the
 user)? A pure formatting change and a real bug can look the same in the summary; only reading the diff
 tells them apart.
 
@@ -256,18 +256,64 @@ tells them apart.
 - Expect to re-approve occasionally after a tool upgrade: check the diff is only single cells or
   version-specific lines, then approve.
 
-## Approving behaviour you know is wrong
+## Known bugs: a test that fails for a reason you already know
 
-Tests added to existing code (characterization tests) record what the program does *now*, bugs
-included. That's useful: the bug can't change by accident, and fixing it shows up as a diff someone
-reads. But a reader of the approved files mustn't take the bug for the specification.
-[texttest/restful-booker](https://github.com/texttest/restful-booker/tree/with_texttests) is a
-deliberately buggy API used for practising testing, and its approved results include
-`DELETE /booking/2` answering `201 Created`.
-- **Ask the user** whether a wrong result should be approved as it is, or left failing until it's
-  fixed. Don't decide by approving.
-- **When approving a known bug, say so where a reader will see it**: in the test's name
-  (`delete_booking_returns_201_bug`), a comment in `testsuite.<app>`, or the scenarios file, with
-  the issue number if there is one.
-- **When the bug is fixed, the test fails.** Read the diff, check it's the fix, approve, and remove
-  the note.
+When a test shows a bug that won't be fixed straight away, **don't approve the wrong output**. Then
+the bug becomes the specification: a reader takes it for intended behaviour, and the fix later
+shows up as a failure. Instead, keep the expected results **right**, let the test fail, and tell
+TextTest why it fails with a `knownbugs.<app>` file. TextTest then reports the test as "known bugs"
+with your short description instead of a plain failure, and **a known bug doesn't fail the run**
+(exit code 0, like success). When the bug is fixed, the test simply passes. Ask the user before
+deciding which behaviour is right; a spec, API documentation or the user can say.
+
+Example from [texttest/restful-booker](https://github.com/texttest/restful-booker/tree/with_texttests),
+a deliberately buggy API. A search with an invalid date crashes with a 500, while the API's OpenAPI
+spec documents a 400. The test `search_bookings_invalid_date` has the documented 400 in its
+`httpmocks.rb`, an empty `stderr.rb`, and `knownbugs.rb` next to them:
+```
+[Invalid date in search crashes the server]
+search_string:RangeError: Invalid time value
+search_file:stderr
+ignore_other_errors:1
+brief_description:invalid date gives 500, not 400
+full_description:GET /booking with a checkin or checkout that isn't a date crashes in routes/index.js ...
+```
+and the run reports:
+```
+S: Restful Booker test-case search_bookings_invalid_date had known bugs (invalid date gives 500, not 400) on ... : differences in httpmocks,stderr
+```
+
+How it works (TextTest 4.5, `texttestlib/default/knownbugs`):
+- **The file is INI-style.** Each `[section]` is one bug; the section name is free text (the GUI
+  writes `[Reported by <user> at <time>]`). Put it in the test's folder, or in a suite's folder to
+  cover every test below it. TextTest reads every `knownbugs.<app>` from the test up to the root.
+- **Make it in the GUI**: select the failed test (or a suite), "Enter Failure Information". The dialog
+  appends a section to the file. Or write it by hand, as above.
+- **`search_string`** is a regular expression (`use_regexp:0` for plain text), matched line by line
+  against the **new, unfiltered** file named by `search_file` (a file stem such as `stderr`, or
+  `brief_text` / `free_text` for the result summary or the whole difference report). Use `\n` in it
+  for several lines.
+- **It's only checked when the test fails, and that file differs.** `trigger_on_success:1` checks it
+  even when the file compares as equal.
+- **If another file differs too, the bug doesn't trigger** unless `ignore_other_errors:1`. A crash
+  usually changes more than one file (here `httpmocks` and `stderr`), so set it, and keep the
+  `knownbugs` file in the test's own folder so it can't hide other tests' failures.
+- **Other options**: `trigger_on_absence:1` (the bug is that some text is *missing*),
+  `trigger_on_identical:1`, `internal_error:1` (report as "internal error", which does fail the run:
+  use it for problems in the test environment, not the program), `execution_hosts` (only on some
+  machines), and `rerun_count` (rerun the test that many times when it triggers, for flaky
+  failures).
+- **Link to a bug tracker** instead of a description: `bug_system:` one of `github`, `jira`,
+  `bugzilla`, `trac`, `azdevops`, plus `bug_id:`, and the tracker's address in the config entry
+  `bug_system_location`. TextTest then shows the bug's title and status, and reports a bug that is
+  closed in the tracker as an internal error, since the fix should have made the test pass.
+
+Points to watch:
+- **The expected result for a known bug is written by hand** (nobody has seen the program produce
+  it). Base it on the spec or what the user says, keep it close to what the program produces for
+  similar cases, and expect to adjust details (a message's wording) once the fix exists.
+- **Search for what identifies the bug**, not just "something changed": the exception message, the
+  wrong status line. Too wide a pattern turns new, different failures into "known bugs".
+- **Behaviour approved before anyone noticed it was wrong** (in restful-booker, `DELETE /booking/2`
+  answering `201 Created`) can be moved to a known bug the same way: put the right result in the
+  expected file and add a `knownbugs` entry. Ask the user first.

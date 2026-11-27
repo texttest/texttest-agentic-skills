@@ -5,7 +5,7 @@ Agentic skills for working with [TextTest](https://texttest.org) and related too
 | Skill | For |
 |---|---|
 | `texttest-install` | Installing TextTest and CaptureMock on Windows, macOS or Linux, and checking they work |
-| `texttest-design` | Designing the tests: one act per test, scenarios and test data, test rigs for code without a command line, isolating from the machine, printers for binary output, filtering, reading a set of failures, passing on several platforms |
+| `texttest-design` | Designing the tests: one act per test, scenarios and test data, test rigs for code without a command line, isolating from the machine, printers for binary output, filtering, reading a set of failures, known bugs, passing on several platforms |
 | `texttest-commandline` | The files, config and commands for testing command-line scripts (Python-focused, but mostly language-agnostic): options, stdin, environment, test data, filters, collating, running and approving |
 | `texttest-setup-capturemock` | Mocking a program's dependencies with CaptureMock: whether it's worth it, what to intercept, recording, approving and replaying, mixed mode, editing recordings to make new scenarios, versions |
 | `texttest-mock-commands` | Replacing external programs (git, curl, ffmpeg, ...): CaptureMock `[command line]` interception, `externalmocks`, files and folders the command changes, and hand-written fake programs on PATH |
