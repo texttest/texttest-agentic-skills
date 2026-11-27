@@ -10,8 +10,20 @@ came out with results a person has read and approved. The approved files are the
 you approve is what the test checks. Design so that a reader of the test folder can see what the
 scenario is, and so that a real change fails the test while a run on another machine doesn't.
 
-The mechanics (layout, config, sandbox, commands) are in **texttest-python-commandline**. This skill
+The mechanics (layout, config, sandbox, commands) are in **texttest-commandline**. This skill
 is the reasoning behind them.
+
+## Worked examples
+
+Several examples below come from the TextTest tutorial,
+[texttest/tutorial_part1](https://github.com/texttest/tutorial_part1/tree/with_tests) (the `with_tests` branch has the finished tests; `main` has the
+starting code). Read them when you want a complete, working suite to copy from:
+- [`supermarket_receipt`](https://github.com/texttest/tutorial_part1/tree/with_tests/supermarket_receipt): a test rig for library code, shared `catalog.csv` with per-test
+  `cart.csv` / `offers.csv`.
+- [`search_replace`](https://github.com/texttest/tutorial_part1/tree/with_tests/search_replace): options and stdin, collating an edited text file (`edited_fish`), filtering
+  dates and sandbox paths.
+- [`log_dump`](https://github.com/texttest/tutorial_part1/tree/with_tests/log_dump): redirecting a home-folder path with `LOG_LOCATION`, and a printer
+  (`read_dump.py`) for a `.tar.gz` archive.
 
 ## One test is one act
 
@@ -42,7 +54,7 @@ is the reasoning behind them.
 
 - **Share what's common, override what makes the scenario.** Put default data in the root suite
   folder and give each test only the files that differ. Each test folder then shows at a glance what
-  its scenario is (*verified* on a supermarket test rig: a shared product catalogue at the root, and
+  its scenario is (e.g. the [supermarket test rig](https://github.com/texttest/tutorial_part1/tree/with_tests/supermarket_receipt): a shared product catalogue at the root, and
   in each test only the cart and special offers it needs).
 - **Keep data small and readable.** A reviewer should be able to check the approved output against
   the input by hand. A 7x16 grid is a good "large" case; 10,000 lines isn't.
@@ -80,7 +92,7 @@ system (a pricing engine, a parser, a rules module). Write a small **test rig**:
 3. prints the outcome with a **printer for the domain object**, e.g. a receipt with each line, each
    discount and the total, laid out for a person to read.
 
-*Verified* on a supermarket kata: `test_rig.py` reads `catalog.csv`, `offers.csv` and `cart.csv`,
+For example, the [supermarket receipt](https://github.com/texttest/tutorial_part1/tree/with_tests/supermarket_receipt) exercise: `test_rig.py` reads `catalog.csv`, `offers.csv` and `cart.csv`,
 asks the real `Teller` to check out, and prints the receipt. Each test is just the CSV files that
 differ, and the approved `stdout` is a receipt anyone can check with a calculator. Adding a test
 needs no code at all.
@@ -107,7 +119,7 @@ Points that matter:
   stray edit shows up as a new one.
 - **Changes to a folder:** `create_catalogues:true` gives `catalogue.<app>`, TextTest's list of files
   created, edited or deleted in the sandbox. It shows the new file's name *and* that nothing else
-  changed (*verified*). A collate script can't do this: TextTest collates files, not folders.
+  changed. A collate script can't do this: TextTest collates files, not folders.
 - **Keep stderr meaningful.** If a tool the program calls is chatty (banners, statistics), make the
   program quieter (e.g. ffmpeg `-loglevel warning`) rather than filtering all of stderr, so real
   warnings still show and fail the test. A known warning that stays gets approved and noted in the
@@ -162,7 +174,7 @@ flips with the slightest difference. Another library version, platform or encode
 values by a few levels, so a fine printer fails on every other machine. Prefer a coarser printer,
 with slightly less sensitivity and the occasional re-approval, to anything clever.
 
-Ways to make it coarser (*verified* on a video printer):
+Ways to make it coarser (e.g. on a video printer):
 - **Average more per character.** Thumbnail cells averaging 2x2 samples (24 across instead of 48)
   took the differences between a Windows and a macOS render from 21 cells to 0.
 - **Few, far-apart buckets.** Drop palette colours that sit close to colours the content really has
@@ -208,7 +220,7 @@ what genuinely varies, and comment each filter with an example of what it hides,
   it's easy to.
 - **Check the filter in the filtered text, not the pass.** A test approved on the same machine passes
   even if a filter doesn't work; read `framework_tmp/<stem>.<app>cmp` in a kept sandbox (see
-  texttest-python-commandline).
+  texttest-commandline).
 
 ## Passing on several platforms
 
@@ -235,8 +247,7 @@ platform is one command away from a test run.
 ## Reading a set of failures
 
 Before opening any one diff, look at the summary: **which** tests failed and **in which files**. The
-pattern usually says what kind of change it is. (*Verified* by running a supermarket suite against
-code variants with one deliberate change each.)
+pattern usually says what kind of change it is.
 
 | What the summary shows | What it usually means |
 |---|---|
