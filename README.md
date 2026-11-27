@@ -8,6 +8,7 @@ Agentic skills for working with [TextTest](https://texttest.org) and related too
 | `texttest-design` | Designing the tests: one act per test, scenarios and test data, test rigs for code without a command line, isolating from the machine, printers for binary output, filtering, reading a set of failures, passing on several platforms |
 | `texttest-commandline` | The files, config and commands for testing command-line scripts (Python-focused, but mostly language-agnostic): options, stdin, environment, test data, filters, collating, running and approving |
 | `texttest-setup-capturemock` | Recording and replaying external programs and Python calls with CaptureMock |
+| `texttest-performance` | Checking CPU time, memory and other figures the program reports, with tolerances: measuring, extracting from output, minimums, which machines measure, approving averages, and the batch HTML report over time |
 | `texttest-video-editing` | Testing video and audio editing programs (ffmpeg-based): small test clips, keeping ffmpeg's stderr meaningful, and a printer that prints a rendered video as text, tuned to pass across platforms and ffmpeg versions |
 
-Many of the examples in the skills come from the TextTest tutorial, [texttest/tutorial_part1](https://github.com/texttest/tutorial_part1) (finished tests on the `with_tests` branch).
+Many of the examples in the skills come from the TextTest tutorial, [texttest/tutorial_part1](https://github.com/texttest/tutorial_part1) (finished tests on the `with_tests` branch). The performance examples come from [texttest/tutorial_performance](https://github.com/texttest/tutorial_performance) (finished config on the `sample_solution` branch).
