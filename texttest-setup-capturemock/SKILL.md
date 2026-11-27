@@ -1,6 +1,6 @@
 ---
 name: texttest-setup-capturemock
-description: Add CaptureMock to a project's TextTest tests, so the program's calls to the outside world (other command-line tools, Python modules such as requests or smtplib, web APIs) are recorded once and replayed afterwards, making tests fast, offline and repeatable. Use when deciding whether and what to mock, setting up capturemockrc files, recording, approving and replaying (-rectraffic, mixed mode), editing recordings to create new test scenarios, or when a replay misbehaves. Details for each kind of dependency are in texttest-mock-commands (external programs, externalmocks, file_edits, hand-written fake programs) and texttest-mock-python (Python modules, functions and classes, pythonmocks). Install first with the texttest-install skill; write the tests themselves with the texttest-commandline skill.
+description: Add CaptureMock to a project's TextTest tests, so the program's calls to the outside world (other command-line tools, Python modules such as requests or smtplib, web APIs) are recorded once and replayed afterwards, making tests fast, offline and repeatable. Use when deciding whether and what to mock, setting up capturemockrc files, recording, approving and replaying, editing recordings to create new test scenarios, or when a replay misbehaves. Details for each kind of dependency are in texttest-mock-commands (external programs, externalmocks, file_edits, hand-written fake programs) and texttest-mock-python (Python modules, functions and classes, pythonmocks); for testing a web service by recording and replaying requests to it, see texttest-mock-http (httpmocks). Install first with the texttest-install skill; write the tests themselves with the texttest-commandline skill.
 ---
 
 # Record and replay a program's dependencies with CaptureMock in TextTest
@@ -17,6 +17,7 @@ This skill covers what is the same whatever you intercept. Pick the skill for th
 |---|---|---|---|
 | Another program it runs (`date`, `git`, `curl`, `ffmpeg`, a cloud CLI) | `[command line]` | `externalmocks.<app>` (and `file_edits/`) | **texttest-mock-commands** |
 | A Python module, function or class (`requests`, `smtplib`, your own API client) | `[python]` | `pythonmocks.<app>` | **texttest-mock-python** |
+| Nothing: the program *is* an HTTP service, and the test is the requests made to it | `server_protocol = http` | `httpmocks.<app>` | **texttest-mock-http** |
 | A program whose behaviour you need to *simulate*, not replay (e.g. `ssh` to a machine that doesn't exist) | A hand-written fake on PATH, no CaptureMock | none | **texttest-mock-commands** |
 
 Before starting, CaptureMock must be installed where TextTest can import it (see the
@@ -219,5 +220,7 @@ on it:
 - Intercepting only in some suites (a `capturemockrc.<app>` in a sub-suite folder rather than the top
   folder).
 - What a plain replay run does when the program makes a call that isn't in the recording.
-- CaptureMock's client-server modes (HTTP and others) for programs not written in Python. For a
-  Python program, intercept the library or your own API client instead (texttest-mock-python).
+- CaptureMock's client-server modes for a program that is a *client* of another service (HTTP and
+  other protocols), when it isn't written in Python. For a Python program, intercept the library or
+  your own API client instead (texttest-mock-python). Testing an HTTP *service* by replaying requests
+  to it is covered in texttest-mock-http.
