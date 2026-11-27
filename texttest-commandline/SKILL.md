@@ -205,8 +205,8 @@ input file), repeat the filters with `stderr:`.
 stderr that change with the tool's version. Prefer making the program quieter (for ffmpeg, `-loglevel
 warning`) over filtering all of stderr. Real warnings then still show and fail the test, and users see
 less noise too. This changes the program, so ask the user first. Warnings may still contain memory
-addresses: `[aac @ 0000024431190880]` on Windows, `[aac @ 0x7fc48ef06800]` on macOS. Filter both with
-`stderr: @ (0x)?[0-9a-fA-F]+\]{REPLACE  @ <address>]}`.
+addresses (`0000024431190880` on Windows, `0x7fc48ef06800` on macOS): filter just the address with
+`(0x)?[0-9a-fA-F]+`. The ffmpeg-specific filters are in texttest-video-editing.
 
 **Pitfall:** the regex needs `\\` for a literal backslash. A single `\` before `{` silently turns into
 an escaped brace. Shell heredocs can also lose backslashes, so read the config file back after writing
@@ -346,11 +346,11 @@ a stem. Each test then names only the file it produces:
 ```
 # tests/config.<app>
 [collate_script]
-video:uv run --quiet --project ${TEXTTEST_ROOT}/.. python ${TEXTTEST_ROOT}/print_video.py
+dump:uv run --quiet --project ${TEXTTEST_ROOT}/.. python ${TEXTTEST_ROOT}/read_dump.py
 
 # the test's config.<app>
 [collate_file]
-video:out/result.mp4
+dump:out/logs.tar.gz
 ```
 
 How it behaves:
@@ -360,14 +360,11 @@ How it behaves:
 - It gets the test's environment (its `environment.<app>` variables) plus `TEXTTEST_ROOT`,
   `TEXTTEST_SANDBOX` and `TEXTTEST_SANDBOX_ROOT` (from the TextTest source).
 - The command is split on whitespace, so paths in it can't contain spaces.
-- Its stdout becomes `video.<app>`. Its stderr goes to `framework_tmp/video.collate_errs` in the kept
+- Its stdout becomes `dump.<app>`. Its stderr goes to `framework_tmp/dump.collate_errs` in the kept
   sandbox, not into the results, so look there when the printout is empty or missing.
-- A failing script, or a missing file, shows up as a missing or changed `video.<app>`, so the test fails.
+- A failing script, or a missing file, shows up as a missing or changed `dump.<app>`, so the test fails.
 
-What the printer should print, and how to make it coarse enough to give the same printout on
-other platforms and tool versions while still noticing real changes, is in **texttest-design**
-("Printers for binary output"). In short: it prints only the file, never reads the approved results,
-and is tuned by measuring cross-platform differences, false alarms and sensitivity.
+What the printer should print is in **texttest-design**. For a printer of rendered videos, see **texttest-video-editing**.
 
 To check changes to a folder rather than a file, use `create_catalogues:true` (see texttest-design).
 

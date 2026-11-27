@@ -1,6 +1,6 @@
 ---
 name: texttest-design
-description: How to design TextTest (texttest.org) approval tests - what one test is, choosing scenarios and test data, test rigs for code that has no command line, keeping the program away from the real machine (home folder, clock, process ids), what to compare, printers (collate scripts) that turn archives, domain objects, images, videos or other binary output into text, filtering run-dependent text, reading a set of failures, and keeping results passing on Windows, macOS and Linux and across tool versions. Use when planning, writing or reviewing TextTest tests, when writing or tuning a printer or test rig, when many tests fail at once, when approved results fail on another machine, platform or tool version, or when deciding what to filter. For the files and commands use texttest-commandline; to install use texttest-install; for recording external programs use texttest-setup-capturemock.
+description: How to design TextTest (texttest.org) approval tests - what one test is, choosing scenarios and test data, test rigs for code that has no command line, keeping the program away from the real machine (home folder, clock, process ids), what to compare, printers (collate scripts) that turn archives, domain objects, images, videos or other binary output into text, filtering run-dependent text, reading a set of failures, and keeping results passing on Windows, macOS and Linux and across tool versions. Use when planning, writing or reviewing TextTest tests, when writing or tuning a printer or test rig, when many tests fail at once, when approved results fail on another machine, platform or tool version, or when deciding what to filter. For the files and commands use texttest-commandline; to install use texttest-install; for recording external programs use texttest-setup-capturemock; for video and audio editing programs and video printers use texttest-video-editing.
 ---
 
 # Designing TextTest approval tests
@@ -150,53 +150,18 @@ can show. (A test rig's printer for domain objects, above, follows the same rule
   - an archive: one line per member with its path and size, in a stable order;
   - a database: each table's rows, sorted, one per line;
   - a structured file (JSON, XML): pretty-printed with sorted keys;
-  - a video: the streams; a timeline, one character per 0.1 s, of how much the picture changes and how
-    loud the sound is (cuts, fades, silences); a character thumbnail every second, each cell the
-    nearest of a few named colours, with a legend.
+  - an image: its size and format, and a character thumbnail, each cell the nearest of a few named
+    colours, with a legend;
+  - a video: see **texttest-video-editing** (streams, timelines of picture change and loudness,
+    thumbnails).
 - **Leave out what depends on the machine, not the program.** File permissions, owners and
   modification times inside an archive depend on the umask and platform: a tar listing showed mode
   `438` for members archived on Windows and `436` on macOS, and the sample solution filtered it with
   `43\d`, which only works by luck. If the program doesn't set those values on purpose, don't print
   them (or filter the whole field).
-- **The user approves the first printout after looking at the real file** (watching the video). From
-  then on the printout is what notices a change.
-- **Make missing data an error, not zero.** A comparison with an empty frame can look like a match.
-- **Name buckets by what they measure.** Colours are colours: "tan", "brown", "sand", not "skin".
-  Skin comes in many colours, and the printer can't tell what an object is anyway.
-
-### Coarse on purpose
-
-This matters for printers of *measured* output (images, audio, video, sensor data, floating-point
-results), not for exact data like an archive listing or a receipt.
-
-Any printer that turns a measurement into a character has boundaries: a value sitting right on one
-flips with the slightest difference. Another library version, platform or encoder setting changes
-values by a few levels, so a fine printer fails on every other machine. Prefer a coarser printer,
-with slightly less sensitivity and the occasional re-approval, to anything clever.
-
-Ways to make it coarser (e.g. on a video printer):
-- **Average more per character.** Thumbnail cells averaging 2x2 samples (24 across instead of 48)
-  took the differences between a Windows and a macOS render from 21 cells to 0.
-- **Few, far-apart buckets.** Drop palette colours that sit close to colours the content really has
-  (greys and a sand next to a backdrop gradient and a brown jacket were 20-44 levels apart, and caused
-  most flips). Keep far-away ones (red, blue): they cost nothing.
-- **Coarsen only what flips.** The timelines never differed between platforms, so they kept their full
-  detail, measured on the full-size samples; only the thumbnails got coarser.
-- **Fewer cells overall is not enough on its own:** the palette change mattered more than the size, and
-  at some sizes a cell just happens to land on a boundary. Measure, don't guess.
-
-How to tune it: measure three things for each candidate, in a table, and pick:
-1. **Cross-platform differences:** the same input rendered on each platform (or a checked-in output
-   from the other platform, rendered there), printed here.
-2. **False alarms:** variants that look the same (re-encoded with other quality settings).
-3. **Sensitivity:** variants with small real changes (a 2% shift, a slightly different colour, a
-   setting changed a little, a timing 0.1 s later). Each should still change some lines.
-
-Write the numbers in the tests' README, so the next person knows how much a failing line means.
-
-TextTest's own tolerance doesn't help here: `floating_point_tolerance` / `relative_float_tolerance`
-only compare *numbers*, and apply to every number in that file stem (a length or frame rate too).
-Regex filters can't express "close to".
+- **The user approves the first printout after looking at the real file** (opening the image,
+  watching the video). From then on the printout is what notices a change.
+- **Make missing data an error, not zero.** An empty sample can look like a match.
 
 ## Filtering run-dependent text
 
@@ -230,8 +195,8 @@ Results approved on one platform will fail somewhere else at first. Sort each di
   solutions approved on Windows passed on macOS in every suite except the one that printed
   `<sandbox>\fish.txt`, until `\\{REPLACE /}` was added. `home_operating_system` doesn't do this for
   you.
-- **Tool version** (ffmpeg 9.1 vs 9.0.2 printed different warnings and pixel values one or two levels
-  apart): filter, or make the printer coarser. Note the versions the test data was made with.
+- **Tool version** (e.g. two ffmpeg versions printing different warnings and pixel values one or two
+  levels apart): filter, or make the printer coarser. Note the versions the test data was made with.
 - **A real difference in behaviour:** that's a bug, or something to discuss with the user.
 
 **Find which side the difference comes from.** Print a checked-in output made on the other platform

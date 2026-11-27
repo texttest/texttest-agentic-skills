@@ -25,12 +25,12 @@ CaptureMock pays off when the real call is **slow, needs credentials or a networ
 outside the sandbox** (uploads, copies to a shared drive, sends messages), **or answers differently on
 different machines or days**. It doesn't pay off for a quick local tool on small test inputs.
 
-Example (a video-editing tool running ffmpeg on a 5-second test clip): running real ffmpeg took
-about 5 s through TextTest, and replaying took about 8 s, so CaptureMock was *slower*. The recording
-would have added 5.2 MB of binary `file_edits` to git, and the program had to change to be
-interceptable (see "Binary output on stdout"). The suite went back to real ffmpeg. What you give up
-that way: the tests need the tool installed, and its output can differ between versions and platforms.
-Rounding or filtering the numbers in the program's output is cheaper than storing recordings.
+Example: for a video-editing tool running ffmpeg on a 5-second test clip, replaying was *slower*
+than running real ffmpeg (about 8 s against 5 s), and the recording would have put megabytes of
+binary `file_edits` in git. The suite went back to real ffmpeg (details in texttest-video-editing).
+What you give up that way: the tests need the tool installed, and its output can differ between
+versions and platforms. Rounding or filtering the numbers in the program's output is cheaper than
+storing recordings.
 
 ## Decide what to intercept
 
