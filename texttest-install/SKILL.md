@@ -144,7 +144,8 @@ git, use any other command that's on PATH. On Windows, read the warning under Pr
    ```
    Both tests report `FAILED ... new results`, because there's nothing approved yet. Answer `a` to
    approve each one. (When recording, the prompt also offers `Approve Version rectraffic(1)`. That's
-   not the plain approve: use `a`.) Then check:
+   not the plain approve: it saves the results under a version called `rectraffic`, which normal runs
+   don't read. Use `a`.) Then check:
    - `hello/stdout.check` says `Hello from TextTest`. This means **TextTest works**.
    - `mocked/externalmocks.check` exists and holds the call and its answer, as below. This means
      **CaptureMock works**:

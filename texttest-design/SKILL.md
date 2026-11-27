@@ -1,6 +1,6 @@
 ---
 name: texttest-design
-description: How to design TextTest (texttest.org) approval tests - what one test is, choosing scenarios and test data, test rigs for code that has no command line, keeping the program away from the real machine (home folder, clock, process ids), what to compare, printers (collate scripts) that turn archives, domain objects, images, videos or other binary output into text, filtering run-dependent text, reading a set of failures, and keeping results passing on Windows, macOS and Linux and across tool versions. Use when planning, writing or reviewing TextTest tests, when writing or tuning a printer or test rig, when many tests fail at once, when approved results fail on another machine, platform or tool version, or when deciding what to filter. For the files and commands use texttest-commandline; to install use texttest-install; for recording external programs use texttest-setup-capturemock; for video and audio editing programs and video printers use texttest-video-editing.
+description: How to design TextTest (texttest.org) approval tests - what one test is, choosing scenarios and test data, test rigs for code that has no command line, keeping the program away from the real machine (home folder, clock, process ids), what to compare, printers (collate scripts) that turn archives, domain objects, images, videos or other binary output into text, filtering run-dependent text, reading a set of failures, and keeping results passing on Windows, macOS and Linux and across tool versions. Use when planning, writing or reviewing TextTest tests, when writing or tuning a printer or test rig, when many tests fail at once, when approved results fail on another machine, platform or tool version, or when deciding what to filter. For the files and commands use texttest-commandline; to install use texttest-install; for recording or faking external programs and services use texttest-setup-capturemock, texttest-mock-commands and texttest-mock-python; for video and audio editing programs and video printers use texttest-video-editing.
 ---
 
 # Designing TextTest approval tests
@@ -62,6 +62,12 @@ starting code). Read them when you want a complete, working suite to copy from:
   their content, so empty files are fine (git keeps empty files, not empty folders).
 - **An absent file can be a scenario** if the program handles it: a test rig that treats a missing
   `cart.csv` as an empty cart gets an "empty cart" test with no data at all.
+- **Link what the program only reads, copy what it changes.** A CI script that pulls from `repo` into
+  a checkout `source` gets `link_test_path:repo` (shared, never changed) and `copy_test_path:source`
+  (each run updates its own copy, so the test can run again and again). With `create_catalogues:true`,
+  add `test_data_ignore:.git` so git's internal files don't show up as changes. A real repository
+  changes when people commit to it; record the git calls with CaptureMock (texttest-mock-commands) so
+  the tests stop depending on its state.
 
 ## Keep the program away from the real machine
 
@@ -70,7 +76,16 @@ reads from or writes to outside its arguments and working folder:
 - **Home folder, fixed paths, real services:** redirect them into the sandbox through an environment
   variable, option or config file (e.g. a log collector reading `~/logs` unless `LOG_LOCATION` is
   set). If the program has no such setting, adding one is the smallest change that makes it
-  testable; ask the user first. For external programs and services, see texttest-setup-capturemock.
+  testable; ask the user first.
+- **Other programs and services** (git, a web API, a mail server, a remote machine): record and
+  replay them with CaptureMock (texttest-setup-capturemock), or put a hand-written fake program on
+  PATH (texttest-mock-commands). Or run them for real, if they're quick, local and answer the same
+  everywhere. Each boundary can be handled differently: the
+  [CI tutorial](https://github.com/texttest/tutorial_mocking_dependencies/tree/with_tests/ci_script)
+  records `git` and `smtplib`, fakes `ssh` and runs `gcc` for real, without changing the script.
+- **Environment variables the program reads** end up in its output and recordings: the CI script built
+  email addresses from `$USER`, so its approved results only passed for the person who approved them.
+  Fix them for the tests in `environment.<app>` (`USER:ci_user`).
 - **The clock, process ids, random names:** filter them (see below), or better, keep them out of what
   the test checks. A test rig can pass a fixed date to the code instead of letting it read the clock.
 - **Files written to the working folder** (logs, archives, temp files) land in the sandbox. After the
@@ -163,7 +178,7 @@ can show. (A test rig's printer for domain objects, above, follows the same rule
   watching the video). From then on the printout is what notices a change.
 - **Make missing data an error, not zero.** An empty sample can look like a match.
 
-## Filtering run-dependent text
+## Filtering run-dependent text, aka Scrubbing or Scrubbers
 
 `[run_dependent_text]` filters apply when comparing; the raw output is what's saved. Filter only
 what genuinely varies, and comment each filter with an example of what it hides, from each platform.

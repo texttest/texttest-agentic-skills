@@ -26,6 +26,12 @@ starting code). Read them when you want a complete, working suite to copy from:
 - [`log_dump`](https://github.com/texttest/tutorial_part1/tree/with_tests/log_dump): redirecting a home-folder path with `LOG_LOCATION`, and a printer
   (`read_dump.py`) for a `.tar.gz` archive.
 
+The mocking tutorial, [texttest/tutorial_mocking_dependencies](https://github.com/texttest/tutorial_mocking_dependencies/tree/with_tests),
+adds [`ci_script`](https://github.com/texttest/tutorial_mocking_dependencies/tree/with_tests/ci_script)
+(git repositories as test data, catalogues, wildcard filters and collation, unordered output) and
+[`petstore`](https://github.com/texttest/tutorial_mocking_dependencies/tree/with_tests/petstore)
+(versions). Its CaptureMock parts are in texttest-setup-capturemock.
+
 ## Documentation
 
 Docs: https://texttest.sourceforge.net/ (version 4.5). Page URLs that work look like
@@ -191,7 +197,28 @@ fails with it set, and removing it from suites approved on Windows changes nothi
 for paths.
 
 Filters apply to one file stem each. When stderr also shows paths (e.g. error messages naming the
-input file), repeat the filters with `stderr:`.
+input file), repeat the filters with `stderr:`. **A `*` key applies a filter to every file**,
+including collated files, catalogues and CaptureMock recordings. The CI script from the
+[mocking tutorial](https://github.com/texttest/tutorial_mocking_dependencies/tree/with_tests/ci_script)
+writes its logs to a folder named after a 14-digit timestamp (`logs/.build20261127114101`), which shows
+up in stdout, the catalogue and the recordings:
+```
+[run_dependent_text]
+*:[0-9]{14}{REPLACE <timestamp>}
+*:{INTERNAL writedir}{REPLACE <sandbox>}
+```
+
+**Lines that come out in a different order each run** (e.g. two builds running in parallel, each
+printing `Build on <machine>: SUCCEEDED!` when it finishes): list them under `[unordered_text]`, keyed
+by file stem, with a regex for the lines whose order doesn't matter:
+```
+[unordered_text]
+stdout:Build on
+```
+
+**A file not worth comparing at all**: `discard_file:stderr` stops TextTest saving or comparing it
+(e.g. a program that dumps a whole downloaded document to stderr for debugging). Prefer filtering when
+some of the file still matters.
 
 - **A filter without `{REPLACE ...}` deletes each whole line it matches**. Use it for lines
   whose number varies between machines, e.g. a warning printed once per CPU thread. This includes
@@ -366,7 +393,35 @@ How it behaves:
 
 What the printer should print is in **texttest-design**. For a printer of rendered videos, see **texttest-video-editing**.
 
+**Files whose names change each run**: use wildcards in the path, and `*` as the stem. The CI script
+writes `src_update`, `log.localhost` and `log.my_other_machine` into a timestamped folder such as
+`logs/.build20261127114101`:
+```
+[collate_file]
+*:logs/.build*/*
+```
+Each matching file is collated under its own name, with dots turned into underscores:
+`src_update.ci`, `log_localhost.ci`, `log_my_other_machine.ci`. **Names beginning with `.` don't match
+a plain `*`**, so give the start of the name (`.build*`).
+
 To check changes to a folder rather than a file, use `create_catalogues:true` (see texttest-design).
+
+## Versions: the same tests against another program or setting
+
+A *version* runs the same tests with extra config. Put the differences in `config.<app>.<version>`,
+e.g. a second implementation of the program:
+```
+# config.petstore.sh
+executable:${TEXTTEST_ROOT}/petstore.sh
+```
+Run it with `-v sh`. Its results are saved as `<stem>.<app>.<version>` (e.g. `stdout.petstore.sh`)
+where they differ from the default version's, and the default results are used where they're the same.
+`extra_version:sh` in `config.<app>` runs both every time. When approving in the console, pick
+"Approve Version sh" to save the files for that version; plain "Approve" saves them as the default
+results. A file the version doesn't produce at all is approved as a placeholder saying "Auto-generated
+by TextTest to simulate missing file for this version...". With CaptureMock, see
+texttest-setup-capturemock (the [petstore example](https://github.com/texttest/tutorial_mocking_dependencies/tree/with_tests/petstore)
+runs a Python and a shell version of the program against the same tests).
 
 ## Input from an earlier step
 

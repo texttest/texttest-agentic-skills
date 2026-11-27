@@ -45,13 +45,13 @@ Measure before reaching for CaptureMock. On a 5-second test clip, running real f
 per test through TextTest, and replaying from CaptureMock took about 8 s. The recording would also
 have added 5.2 MB of binary `file_edits` to git (every rendered intermediate is copied), and the
 program had to change to stop piping raw frames through stdout, which CaptureMock garbles (see
-texttest-setup-capturemock). The suite went back to real ffmpeg.
+texttest-mock-commands). The suite went back to real ffmpeg.
 
 What that costs: the tests need `ffmpeg` and `ffprobe` on PATH (have the build-and-test script check
 for them with a clear message), and results can differ between ffmpeg versions and platforms. The
 rest of this skill is about keeping that difference small. CaptureMock is still the right tool for
 the *other* boundaries such a program has, e.g. a catalogue or publishing API (its `[python]`
-interception).
+interception, see texttest-mock-python).
 
 ## Keep ffmpeg's stderr meaningful
 
