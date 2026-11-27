@@ -1,6 +1,6 @@
 ---
 name: texttest-dbtext
-description: Test a program that uses a database (MongoDB especially) with TextTest and dbtext - each test starts a private, throwaway database loaded from JSON files checked in with the tests, and afterwards writes what changed (db_<name>_created / _updated / _deleted files) for TextTest to compare. Use when a program under TextTest reads or writes MongoDB, when setting up dbtext_database_path and a test rig that starts the database, when writing or sharing starting data (mongodata folders, per-test overrides), when making a new starting state with a "database setup run" (-dbtext-setup-default, TEXTTEST_DB_SETUP), when reading db_*_updated results, or when "Could not find MongoDB" or a missing mongod stops a test. For HTTP services driven by recorded requests see texttest-mock-http; for the general rig and files see texttest-commandline and texttest-design.
+description: Test a program that uses a database (MongoDB especially) with TextTest and dbtext - each test starts a private, throwaway database loaded from JSON files checked in with the tests, and afterwards writes what changed (db_<name>_created / _updated / _deleted files) for TextTest to compare. Use when a program under TextTest reads or writes MongoDB, when setting up dbtext_database_path and a test rig that starts the database, when writing or sharing starting data, when making a new starting state with a "database setup run", when reading db_*_updated results. For HTTP services driven by recorded requests see texttest-mock-http; for the general rig and files see texttest-commandline and texttest-design.
 ---
 
 # Test a program's database with dbtext
@@ -25,6 +25,14 @@ SQLite, MySQL, PostgreSQL and SQL Server (see "Known gaps").
 Web API with MongoDB. Its `IntegrationTests/` folder (app name `machine`) has a Python test rig that
 starts MongoDB through dbtext, starts the service, and drives it with recorded HTTP requests (see
 **texttest-mock-http** for that part). The examples below come from it.
+
+[texttest/restful-booker](https://github.com/texttest/restful-booker/tree/with_texttests)
+(`integration_tests/`, app name `rb`) is a second example: a Node/Express booking API with one
+`booker` database and a `bookings` collection, and tests that create, update and delete documents,
+so it has all three kinds of result file. Before dbtext, the service itself had test code: it loaded
+starting data from a file when `LOAD_DB=true`, and had a `/dumpdb` endpoint the rig called at the
+end. The commit that moved to dbtext removed both ("Use dbtext instead of hacks in the SUT"). That's
+the point: the program under test needs no test code, only a way to be given a connection string.
 
 ## What's needed
 
@@ -175,6 +183,16 @@ Each file lists the changed collections by name, with keys sorted. Points to kno
   large number) becomes `<COLLECTION>_ID_<n>`, e.g. `ORDERS_ID_1`, and other fields in those created
   documents that held the same id are replaced too. So a newly inserted document gives the same
   result every run. Ids in `updated` and `deleted` files come from your data, so they're stable anyway.
+  An id the *program* numbers itself is left alone when it's a small number. From restful-booker's
+  `create_new_booking`:
+  ```
+  bookings: [
+    {
+      "_id": "BOOKINGS_ID_1",
+      ...
+      "bookingid": 4,
+  ```
+  `bookingid` is the service's own counter, so it's the same every run and is worth checking.
 - **Timestamps the program writes** (`created_at: now`) are not replaced. Filter them with
   `[run_dependent_text]` on `db_*`, or better, give the program a fixed clock (see texttest-design).
 - Databases named `admin`, `config` and `local` are ignored.

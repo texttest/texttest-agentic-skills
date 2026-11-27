@@ -1,6 +1,6 @@
 ---
 name: texttest-mock-http
-description: Test a web service or HTTP API (in any language - ASP.NET, Java, Node, Python...) with TextTest by recording HTTP requests made against it once, through CaptureMock's HTTP proxy, and replaying them against the real service in every later run, comparing its responses. Use when the program under test is a server rather than a command line; when setting up server_protocol = http and record_for_client in capturemockrc; when writing the test rig that starts the service, records through the proxy (e.g. from Swagger UI) and replays with capturemock.replay_for_server; when reading, hand-writing or editing httpmocks files to make new tests; or when replayed responses differ in odd ways (ordering, stale reads). The general CaptureMock workflow is in texttest-setup-capturemock; a database behind the service is in texttest-dbtext.
+description: Test a web service or HTTP API (in any language - ASP.NET, Java, Node, Python) with TextTest by recording HTTP requests made against it once, through CaptureMock's HTTP proxy, and replaying them against the real service in every later run, comparing its responses. Use when the program under test is a server rather than a command line; when setting up server_protocol = http and record_for_client in capturemockrc; when writing the test rig that starts the service, records through the proxy (e.g. from Swagger UI) and replays with capturemock.replay_for_server; when reading, hand-writing or editing httpmocks files to make new tests. The general CaptureMock workflow is in texttest-setup-capturemock; a database behind the service is in texttest-dbtext.
 ---
 
 # Test an HTTP service by recording and replaying requests
@@ -25,6 +25,12 @@ The general CaptureMock workflow (installing, `-rectraffic`, approving) is in
 Web API on MongoDB. `IntegrationTests/` (app name `machine`) has four tests, `GetCoins`,
 `InsertCoin`, `EmptyMachine` and `Display`, each one request recorded from Swagger UI. The database
 part is in **texttest-dbtext**.
+
+[texttest/restful-booker](https://github.com/texttest/restful-booker/tree/with_texttests) (branch
+`with_texttests`, folder `integration_tests/`, app name `rb`): a Node/Express booking API on MongoDB,
+with the same kind of rig. It adds a few things the vending machine doesn't need: a random token in a
+response body, endpoints behind authentication, a test made of two requests, and a service that reads
+a file from its working folder. Both examples are referred to below.
 
 ## How it fits together
 
@@ -102,11 +108,29 @@ finally:
 Points that matter:
 - **A free port for each run**, so tests can run in parallel and a leftover service doesn't answer.
   Filter it: `stdout:starting VendingMachine on url http://127.0.0.1:\d+{REPLACE port}`.
+- **Use `127.0.0.1`, not `localhost`**, both for the service and for the replay. `localhost` can
+  resolve to the IPv6 address `::1` (Node 17 and later prefer the order the OS gives), while the
+  service may listen only on IPv4, or the other way round. restful-booker switched for this reason
+  ("localhost is risky, doesn't always do the right thing"). It kept the filter wide enough to match
+  results approved before the switch:
+  `stdout:(url http://)(127.0.0.1|localhost):\d+{REPLACE \1<localhost_port>}`.
 - **Wait until the service is ready** before replaying, by reading its output for a line it prints
   when listening. Log what you read (the rig prefixes it with `SUT:`), which helps when start-up
   fails, but it's full of build output and machine paths, so the vending machine filters it all out
   with `stdout:SUT\:`. Keep the rig's own lines ("VendingMachine is started", "stopping Vending
-  Machine") so stdout still shows the run went as planned.
+  Machine") so stdout still shows the run went as planned. Without this wait the replay can start
+  too early; restful-booker's history notes it was "necessary on Linux which is too fast otherwise".
+- **If the service prints no clear "ready" line on stdout, add one.** restful-booker's own start-up
+  message goes to stderr (through the `debug` package), so `bin/www` also does
+  `console.log("Listening and ready")` for the rig to wait on. It's a one-line change to the service
+  and is easier than polling the port. Make the waiting loop give up after a while with a message on
+  stderr: `readline()` on a service that never prints anything blocks forever.
+- **Keep reading the service's stdout after start-up**, or send it somewhere other than an unread
+  pipe. Request logs and error stack traces often go there (Express's `morgan` logger, a
+  `console.log(err)` in the error handler). If nobody reads them, a replayed request that gets a 500
+  has no visible reason. A pipe that is never read can also fill up and block a talkative service.
+  Copy it to a file in the sandbox (not compared, but kept with `-keeptmp`), or into the rig's
+  stdout behind a prefix that you filter.
 - **`texttest_is_recording()` is also true when the test has no `httpmocks` yet.** A new test with no
   recording starts recording (here: opens a browser) even without `-rectraffic 1`.
 - **`replay_for_server(serverAddress=url)`** reads the rc file and recording from the TextTest
@@ -139,6 +163,21 @@ app.UseSwaggerUI(options => {
 This means Swagger UI must be served, so the service must run in its development environment (here
 from `launchSettings.json`; `dotnet run --no-launch-profile` breaks recording).
 
+The same thing in Node with `swagger-ui-express`, from restful-booker's `app.js`:
+```javascript
+let options = {};
+const capturemock = process.env.CAPTUREMOCK_SERVER;
+if (capturemock) {
+    const requestInterceptorStr = "(req) => { req.url = req.url.replace(/http:..(127.0.0.1|localhost):[0-9]+/, '" + capturemock + "'); return req; }";
+    options["swaggerOptions"] = {
+        requestInterceptor: eval(requestInterceptorStr)
+    };
+}
+app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument, options));
+```
+For other frameworks, look for the Swagger UI `requestInterceptor` option: it's part of Swagger UI
+itself, so most wrappers pass it through.
+
 The rig stops as soon as the recording file has something in it, so **one recording session is
 usually one request**. For several requests, write them by hand (below), or change the rig to wait
 for a signal instead.
@@ -162,6 +201,11 @@ tokens, cookies or personal data before committing.
 - A request with no body still ends in a space when it was recorded with an empty one
   (`<-CLI:PUT /coins?coin=25 `). Keep it when copying.
 - Several requests simply follow each other, each with its response, in the order they were made.
+- **`ignore_http_headers` only affects new recordings.** A replay copies each `<-CLI:` request and its
+  headers into the new file unchanged. So headers recorded before you added them to the ignore list
+  (an `Origin` with an old port, the browser's `Accept-Language`) stay in the file through every
+  replay. They're harmless but confusing to a reader: delete them from the request by hand, run the
+  test, and check that the response doesn't change.
 
 ## Making new tests without a browser
 
@@ -182,6 +226,49 @@ before approving: these are the expected results nobody has checked yet.
 Copy a recorded request's format (headers, the trailing space) rather than inventing one, and keep
 each test to one scenario (texttest-design): a few requests that set up a state and one that checks
 it is fine.
+
+Existing recordings can be combined the same way. restful-booker's `create_new_booking` is the
+`POST /booking` that was recorded, followed by the `GET /booking?lastname=Brown` copied from the
+`search_bookings` test, so the test shows both the act and how the result looks from outside:
+```
+->SRV:200 [{"bookingid":1},{"bookingid":4}]     # search_bookings alone finds only booking 1
+```
+
+## Values that change every run
+
+The responses are compared like any other result file, so a body that holds a generated value (a
+token, a fresh id, a timestamp) fails every run. Filter it in `[run_dependent_text]`, keyed on the
+`httpmocks` file stem, as restful-booker does for the token `POST /auth` returns:
+```
+[run_dependent_text]
+httpmocks:"token":"[\d\w]+"{REPLACE "token": "atoken"}
+```
+Match only the value, not the whole line, so the rest of the response is still checked. Prefer
+making the value stable at the source where you can (a fixed clock or id seed for the test run,
+texttest-design); a filter only hides it. Values the service stores in its database are a matter for
+texttest-dbtext, which already replaces generated ids in `db_*_created` files.
+
+## Authentication
+
+A replay sends the recorded requests **exactly as they were recorded**. So a request that carries a
+token from an earlier response in the same test sends the *old* token, which the freshly started
+service doesn't know. CaptureMock also leaves cookies out of recordings, so a token sent as a cookie
+isn't there at all.
+
+So, in tests that are about something else, authenticate with a **credential that is the same every
+run**: Basic auth, a fixed API key, or a test user's fixed token set up in the starting data.
+restful-booker accepts either a token cookie from `POST /auth` or a Basic auth header. Its update and
+delete tests use the header:
+```
+<-CLI:DELETE /booking/2
+--HEA:Authorization=Basic YWRtaW46cGFzc3dvcmQxMjM=
+->SRV:201 Created
+```
+and the token endpoint has tests of its own (`get_auth_valid`, `get_auth_invalid`), with the token
+filtered as above. If the service only supports session tokens, testing a protected endpoint by
+replay needs something else (see "Known gaps"); ask the user before adding a test-only way in. A
+recorded password or key that works on a real system must not be committed: check recordings before
+committing them.
 
 ## Several requests in one test: wait for the server
 
@@ -206,7 +293,13 @@ the database dump sees its write.)
   or `-rectraffic 1`) and waiting for a request nobody made.
 - **A new line in stderr after upgrading the service's toolchain** (e.g. `dotnet run` printing
   "Using launch settings from ..."): filter it in `[run_dependent_text]` if it's harmless, rather than
-  approving a machine-specific path.
+  approving a machine-specific path. restful-booker filters a deprecation warning that newer Node
+  versions print about a dependency: `stderr:DeprecationWarning` and `stderr:trace-deprecation`.
+- **Every request gets a 500, or the service won't start, after a change that worked outside
+  TextTest**: the service may read a file relative to its working folder, which is the sandbox, not
+  the project. restful-booker validates its responses against `./oas.yaml`, so the suite copies it in:
+  `copy_test_path:${TEXTTEST_ROOT}/../oas.yaml`. Look in the service's own log output (see "The test
+  rig") for the file it couldn't find.
 
 ## Known gaps
 
@@ -218,3 +311,4 @@ Not yet covered by these skills. Find out what happens before relying on one:
   FTP, binary TCP).
 - The rc settings `check_repeated_calls`, `assume_all_can_modify` and `[default_http_headers]`.
 - What a replay does when the service answers a request with a connection error or times out.
+- Replaying a test where a later request must use a value (token, id) from an earlier response.

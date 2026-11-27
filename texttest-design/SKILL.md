@@ -255,3 +255,19 @@ tells them apart.
   get approved.
 - Expect to re-approve occasionally after a tool upgrade: check the diff is only single cells or
   version-specific lines, then approve.
+
+## Approving behaviour you know is wrong
+
+Tests added to existing code (characterization tests) record what the program does *now*, bugs
+included. That's useful: the bug can't change by accident, and fixing it shows up as a diff someone
+reads. But a reader of the approved files mustn't take the bug for the specification.
+[texttest/restful-booker](https://github.com/texttest/restful-booker/tree/with_texttests) is a
+deliberately buggy API used for practising testing, and its approved results include
+`DELETE /booking/2` answering `201 Created`.
+- **Ask the user** whether a wrong result should be approved as it is, or left failing until it's
+  fixed. Don't decide by approving.
+- **When approving a known bug, say so where a reader will see it**: in the test's name
+  (`delete_booking_returns_201_bug`), a comment in `testsuite.<app>`, or the scenarios file, with
+  the issue number if there is one.
+- **When the bug is fixed, the test fails.** Read the diff, check it's the fix, approve, and remove
+  the note.
