@@ -1,6 +1,6 @@
 ---
 name: texttest-setup-capturemock
-description: DRAFT. Add CaptureMock to a project's TextTest tests, so calls the program makes to other command-line tools (ffmpeg, git, cloud CLIs, ...) are recorded once and replayed afterwards, making tests fast, offline and repeatable. Use when TextTest tests need to stub out or record an external program, when setting up capturemockrc files, or when reading or fixing externalmocks / file_edits results. Install first with the texttest-install skill; write the tests themselves with the texttest-python-commandline skill.
+description: DRAFT. Add CaptureMock to a project's TextTest tests, so calls the program makes to other command-line tools (ffmpeg, git, cloud CLIs, ...) are recorded once and replayed afterwards, making tests fast, offline and repeatable. Use when TextTest tests need to stub out or record an external program, when setting up capturemockrc files, or when reading or fixing externalmocks / file_edits results. Install first with the texttest-install skill; write the tests themselves with the texttest-commandline skill.
 ---
 
 # Record and replay external programs with CaptureMock in TextTest

@@ -1,6 +1,6 @@
 ---
-name: texttest-python-commandline
-description: Set up and write automated approval tests with TextTest (texttest.org), which runs a program and compares its outputs against approved versions. Use when a Python project contains command-line scripts and has config.<app> / testsuite.<app> / options.<app> files, or the user wants system-level "approval" or "golden master" tests of command-line tools instead of unit tests. Not for pytest or unit tests. For how to design the tests and printers, and keep them passing on several platforms, see texttest-design.
+name: texttest-commandline
+description: Set up and write automated approval tests with TextTest (texttest.org), which runs a command line program and compares its outputs against approved versions. Use when a project (Python especially, but the mechanics apply to any language) contains command-line scripts or has config.<app> / testsuite.<app> / options.<app> / stdin.<app> files, or the user wants system-level "approval" or "golden master" tests of command-line tools, or of library code driven through a small test-rig script, instead of unit tests. For how to design the tests and printers, and keep them passing on several platforms, see texttest-design.
 ---
 
 # Testing with TextTest
@@ -42,11 +42,25 @@ tests/                          # the root suite; TEXTTEST_ROOT points here
     environment.yt              # optional: env vars for every test in the suite
     some_case/                  # a test
       options.yt                # the command-line arguments
+      stdin.yt                  # optional: piped to the program's standard input
       environment.yt            # optional: env vars for this test
       stdout.yt  stderr.yt  exitcode.yt   # approved results, written by TextTest when you approve
 ```
 
 Folder names become test names. Tests are only run if they're listed in their parent's `testsuite.<app>`.
+
+Other layouts work just as well; match what the project already has:
+- **Flat:** `config.<app>`, `testsuite.<app>` and the test folders sit next to the program, with no
+  `tests/` folder. Fine for a single small tool.
+- **Tests beside the source:** e.g. `src/` and `test/`, with the suite in `test/` and the program's
+  modules found through `environment.<app>` (`PYTHONPATH:${TEXTTEST_ROOT}/../src`).
+
+**Making a test by hand** (*verified*): create the folder, add its name to `testsuite.<app>`, and add
+whichever input files it needs (`options`, `stdin`, data). A test with no input files at all is
+valid: it runs the executable with no arguments. Run it; the first run reports "new results" and you
+approve after reading them. A name in `testsuite.<app>` with no folder gives `WARNING: The test <name>
+could not be found` and is skipped. (The GUI comments such lines out in the file for you.) Lines
+starting with `#` are comments.
 
 ## config.<app> essentials
 
@@ -71,14 +85,50 @@ stdout:\d{4}-\d\d-\d\d \d\d:\d\d{REPLACE <timestamp>}
 
 - **Dictionaries** are written as `[name]` ... `[end]` sections of `key:value` lines.
 - **Environment variables** like `${TEXTTEST_ROOT}` are expanded in config values. Use them so the
-  suite works from any checkout. `TEXTTEST_ROOT` is always the root suite folder, even in a sub-suite's
-  `config.<app>`.
+  suite works from any checkout. `TEXTTEST_ROOT` is always the root suite folder (the one holding the
+  root `config.<app>`), even in a sub-suite's `config.<app>`.
+- **Build paths from `${TEXTTEST_ROOT}`, not `${TEXTTEST_HOME}`.** `TEXTTEST_HOME` is whatever folder
+  `-d` (or the current folder) pointed at, so it changes with how TextTest was started. *Verified*: a
+  suite in `test/` with `executable:${TEXTTEST_HOME}/test/test_rig.py` worked with `-d .` from the
+  parent folder but was rejected with `-d test` ("executable program .../test/test/test_rig.py does
+  not exist"). `${TEXTTEST_ROOT}/test_rig.py` worked both ways.
 - **The executable** must be an existing file path. The interpreter runs it, with the test's options
-  added after it. For Python projects, running a module that ends in `if __name__ == "__main__": main()`
-  through `uv run --project` works the same on Windows, macOS and Linux. It doesn't depend on
-  `.venv/Scripts` vs `.venv/bin`, and the virtual environment doesn't need activating.
+  added after it.
+- **`interpreter` is optional for common script types.** With no `interpreter` set, TextTest picks one
+  from the executable's extension: `.py` runs with `python` (`py -3` on Windows), `.rb` with `ruby`,
+  `.jar` with `java -jar` (*verified* from `plugins.getInterpreter` in the 4.5 source, and in
+  practice: `.py` scripts without the executable bit ran). Leaving it unset is the most portable choice
+  for a plain script: `interpreter:python` fails on a machine where only `python3` is on PATH, and on
+  Windows `py -3` is the launcher that's reliably there. Set it when the program needs a project
+  environment, as below.
+- **For Python projects with dependencies,** running a module that ends in `if __name__ ==
+  "__main__": main()` through `uv run --project` works the same on Windows, macOS and Linux. It
+  doesn't depend on `.venv/Scripts` vs `.venv/bin`, and the virtual environment doesn't need
+  activating.
 - **Exit codes** are recorded in `exitcode.<app>` automatically, so a changed exit code fails the test.
   The file is only written when the code isn't 0 (*verified*); no `exitcode.<app>` means exit 0.
+
+## Giving the program its input
+
+A test controls the program through four things, all plain files in the test folder:
+- **`options.<app>`:** command-line arguments, on one line, separated by spaces.
+- **`stdin.<app>`:** piped to standard input. Use it for programs that read data from stdin and for **interactive programs**: put the answers to their prompts in it, one per line.
+- **`environment.<app>`:** environment variables (below).
+- **Test data** copied into the sandbox (next section).
+
+**The working folder is the sandbox.** Relative paths in options (`fish.txt`) and files the program
+writes to its current folder (`logs.tar.gz`, `minesweeper.log`) land in the sandbox, so they never
+touch the checkout. Look in a kept sandbox (`-keeptmp`) after the first run for files you didn't
+expect, and decide whether to check them (collate) or not.
+
+**Keep the program away from the real machine.** A program that reads from or writes to the user's
+home folder, a fixed system path, a real service or the clock makes tests that depend on whoever runs
+them. Look for a setting that redirects it (an environment variable, an option, a config file) and
+point it into the sandbox. *Verified* example: a log collector that reads `~/logs/app*/errors.log`
+unless `LOG_LOCATION` is set got `LOG_LOCATION:logs` in `environment.<app>` (relative: the program's
+working folder is the sandbox) and a checked-in `logs/` folder with `copy_test_path:logs`. If there's
+no such setting, adding one is a small change to the program that makes it testable: ask the user
+first.
 
 ## Test data and the sandbox
 
@@ -86,7 +136,10 @@ stdout:\d{4}-\d\d-\d\d \d\d:\d\d{REPLACE <timestamp>}
   symlinks it on UNIX). The value can contain spaces.
 - **Where TextTest looks for it:** the test's folder first, then each parent suite up to the root, then
   the `extra_search_directory` folders. So shared data goes in one place (e.g. `tests/data/`), and a
-  test or suite overrides it by having its own copy with the same name.
+  test or suite overrides it by having its own copy with the same name. *Verified* pattern: a test
+  rig reads `catalog.csv`, `offers.csv` and `cart.csv`; the root suite holds the shared
+  `catalog.csv`, and each test folder holds only the `cart.csv` / `offers.csv` that make it a
+  different scenario. A test with no `cart.csv` anywhere tested the empty cart.
 - **A missing file is silently skipped.** Add `test_data_require:<name>` if its absence should be an
   error.
 - **Pointing the program at the sandbox copy:** use an `environment.<app>` file. The sandbox is
@@ -106,15 +159,34 @@ real paths and times. That's expected, not a failure to filter.
 Common filters:
 - `{INTERNAL writedir}`: the sandbox path. Put this filter first.
 - `\\{REPLACE /}`: Windows path separators. Results approved on Windows then also match on macOS and
-  Linux.
+  Linux. *Verified*: `stdout:{INTERNAL writedir}{REPLACE <sandbox>}` alone turned a Windows-approved
+  `Replacing in C:\Users\...\SearchInOneFile\fish.txt` into `<sandbox>\fish.txt`, which failed
+  against `<sandbox>/fish.txt` on macOS; adding this line fixed it. Anything after
+  `{INTERNAL writedir}` in the same filter is ignored, so it can't swallow the separator itself.
 - Dates and times, and file modified times. Copied test data may or may not keep the original
-  timestamp.
+  timestamp. Log lines that start with a timestamp: `stdout:^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,\d{3}{REPLACE
+  <timestamp>}`.
+- Process ids, port numbers, random temporary names.
+
+**Keep the label, hide the value, with a back-reference** (*verified*): `\1` in the replacement is
+the first group of the regex, so `stdout:(process_id)=\d+{REPLACE \1=<pid>}` keeps the word and hides
+the number, and `stdout:(running at ).*${REPLACE \1<date>}` keeps everything before the date.
+
+**`home_operating_system` doesn't fix paths.** Setting `home_operating_system:nt` (the results were
+approved on Windows) did not change separators in the output (*verified*: the failure above still
+failed with it set, and removing it from suites approved on Windows changed nothing on macOS). In the
+4.5 source its only effect on comparison is to pass a file through an empty filter when it has no
+`run_dependent_text` of its own (presumably to normalise line endings; not tried). Use the `\\` filter
+for paths.
 
 Filters apply to one file stem each. When stderr also shows paths (e.g. error messages naming the
 input file), repeat the filters with `stderr:` (*verified*).
 
 - **A filter without `{REPLACE ...}` deletes each whole line it matches** (*verified*). Use it for lines
-  whose number varies between machines, e.g. a warning printed once per CPU thread.
+  whose number varies between machines, e.g. a warning printed once per CPU thread. This includes
+  `{INTERNAL writedir}`: on its own it drops every line that mentions the sandbox (*verified*: a
+  `found dump: <sandbox path>/logs.tar.gz` line disappeared). Prefer `{REPLACE <sandbox>}` unless the
+  rest of the line says nothing either.
 - **A suite's `[run_dependent_text]` adds to the root config's,** not replaces it (*verified*). So keep
   general filters in the root and put ones that concern a single command in its suite.
 
@@ -138,7 +210,9 @@ it.
   installing anything (*verified* on macOS).
 - **Always pass `-d <root suite folder>`.** Without it, TextTest searches the current folder and its
   immediate sub-folders for any `config.*` file (e.g. `.habit-hooks/config.toml`). It then tries to load
-  each one as an application.
+  each one as an application. `-d` pointing at the folder *above* the suite also works (it finds
+  `test/config.<app>` one level down), but has the same risk, so prefer the suite folder itself. Add
+  `-a <app>` when the folder holds more than one application.
 - **Commands:**
   - `texttest -d tests`: GUI. Easiest for people to review and approve.
   - `texttestc -d tests -a yt -con`: console mode, for agents. It asks about each failed test:
@@ -150,7 +224,12 @@ it.
     window, if one is set, as well as printing the text diff (*verified*). To keep windows off the
     user's screen, run with `-keeptmp < /dev/null` and diff the sandbox's files yourself.
   - **The exit code** is 0 when every test passed and 1 when any failed (*verified*), so scripts and CI
-    can use it.
+    can use it. A `-d` folder that doesn't exist, or an `-a` with no matching `config.<app>`, exits
+    1. **But when the application loads and no test is selected, it exits 0** (*verified*): a
+    `testsuite.<app>` naming only missing folders, or a `-t` that matches nothing, prints
+    `Rejected Application ... no tests matching the selection criteria found` and exits 0. A build
+    script should treat "Rejected Application" in the output, or no "succeeded"/"FAILED" lines, as a
+    failure.
   - `-t <name pattern>`: run only some tests. `-ts <suite>` runs one suite, e.g. `-ts find_recording`
     (*verified*).
   - `-keeptmp`: keep the sandboxes, in `~/.texttest/tmp/<app>.<timestamp>/<app>/<suite>/<test>/`.
@@ -204,7 +283,8 @@ fresh clone and with TextTest not installed):
 2. `uv sync` (creates `.venv` in a new clone, installs dev dependencies such as CaptureMock);
 3. run `texttestc -d <repo>/tests -a <app> -con` plus any arguments it was given, with
    `stdin=subprocess.DEVNULL`, using `shutil.which("texttestc")` or else the `uvx` command above;
-4. exit with TextTest's exit code.
+4. exit with TextTest's exit code, except exit non-zero if the output says "Rejected Application"
+   (no tests ran, which TextTest reports as success; see "Running and approving").
 
 Build every path from the script's own location (`Path(__file__).resolve().parent`), so it runs from
 any folder. People still run `texttestc` directly to view and approve differences.
@@ -213,11 +293,46 @@ any folder. People still run `texttestc` directly to view and approve difference
 
 TextTest compares only stdout, stderr and the exit code unless you collate other files. `[collate_file]`
 copies a file from the sandbox to a result file `<stem>.<app>`, and `[collate_script]` turns it into
-text first. That's how you check a binary output (a video, an image, a database): a **printer** script
-prints it as text that a diff can show.
+text first. That's how you check a binary output (an archive, an image, a database, a video): a
+**printer** script prints it as text that a diff can show.
 
-The collate script belongs in the root `config.<app>`, keyed by a stem. Each test then names only the
-file it produces:
+**A text file needs no script** (*verified*): a search-and-replace tool edits `fish.txt` in place, so
+
+```
+copy_test_path:fish.txt
+
+[collate_file]
+edited_fish:fish.txt
+[end]
+```
+
+copies the sandbox's `fish.txt` after the run to `edited_fish.<app>`. Pick a stem that says what it
+is: here the file after editing, not the input.
+
+**Only files created or changed during the run are collated** (*verified*, and in
+`CollateFiles.testEdited` in the 4.5 source). A test where the user answers "no" and the file stays
+as copied gets no `edited_fish.<app>` at all; if a bug made that run edit the file, the new
+`edited_fish` result would fail the test. "Changed" means a new modification time, or a new checksum
+with `detect_file_changes_by_checksum:true` (for tools that edit a file but keep its time).
+
+**A binary file through a printer** (*verified*): a tool that writes `logs.tar.gz`, with a small
+`read_dump.py` that lists an archive's members:
+
+```
+[collate_file]
+dump:logs.tar.gz
+[end]
+
+[collate_script]
+dump:python ${TEXTTEST_ROOT}/read_dump.py
+[end]
+```
+
+Check whether the project already has such a script (a debug dump, an `inspect` command, a report
+mode) before writing one.
+
+When several suites share a printer, the collate script belongs in the root `config.<app>`, keyed by
+a stem. Each test then names only the file it produces:
 
 ```
 # tests/config.<app>

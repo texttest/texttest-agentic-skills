@@ -1,6 +1,6 @@
 ---
 name: texttest-design
-description: How to design TextTest (texttest.org) approval tests of command-line programs - what one test is, what it compares, printers (collate scripts) that turn videos, images or other binary output into text, filtering run-dependent text, and keeping results passing on Windows, macOS and Linux and across tool versions. Use when planning, writing or reviewing TextTest tests, when writing or tuning a printer, when approved results fail on another machine, platform or tool version, or when deciding what to filter. For the files and commands use texttest-python-commandline; to install use texttest-install; for recording external programs use texttest-setup-capturemock.
+description: How to design TextTest (texttest.org) approval tests - what one test is, choosing scenarios and test data, test rigs for code that has no command line, keeping the program away from the real machine (home folder, clock, process ids), what to compare, printers (collate scripts) that turn archives, domain objects, images, videos or other binary output into text, filtering run-dependent text, reading a set of failures, and keeping results passing on Windows, macOS and Linux and across tool versions. Use when planning, writing or reviewing TextTest tests, when writing or tuning a printer or test rig, when many tests fail at once, when approved results fail on another machine, platform or tool version, or when deciding what to filter. For the files and commands use texttest-commandline; to install use texttest-install; for recording external programs use texttest-setup-capturemock.
 ---
 
 # Designing TextTest approval tests
@@ -15,46 +15,137 @@ is the reasoning behind them.
 
 ## One test is one act
 
-- **A test runs the command once**, with its own data or options. Before adding a test, check its
-  `options.<app>` and data differ from every existing test; if not, improve the existing test.
+- **A test runs the command once**, with its own inputs: options, stdin, environment or data. Before
+  adding a test, check its inputs differ from every existing test; if not, improve the existing test.
+  Same options with a different answer on stdin (commit the edit, or don't) is a different scenario.
 - **Check every aspect of that one run in the same test**, through its stdout, stderr, exit code and
-  collated files. Several tests with identical options that only collate or check different things
-  were rejected by the user: they repeat the same act.
-- **Several runs are several tests.** Don't combine runs in one test with a driver script: tried and
-  rejected as confusing (outputs run together, one exit code stands for several runs).
+  collated files. Several tests with identical inputs that only collate or check different things
+  repeat the same act, and reviewers find them confusing.
+- **Several runs are several tests.** Don't combine runs in one test with a driver script: the outputs
+  run together and one exit code stands for several runs. (A driver that runs *one* scenario through
+  library code is fine: see "Test rigs" below.)
 - **A command that works on another command's output gets it as checked-in test data**, not by running
   the earlier command first. Write down next to the data how it was made (exact commands, tool
   versions), so it can be re-made. Changes to the earlier step then can't break this step's tests.
 - **Test the happy path and the failures that matter, not every option.** Keep a scenarios file listing
   what's tested, what's planned, and what's deliberately not tested, so nobody re-litigates it.
+- **Cover the behaviour, then its edges.** Typical first suite for a small tool: the help or usage
+  text (often what it prints with no arguments or `--help`), the sample from its documentation, one
+  test per feature or rule, and edge cases on the boundaries of each rule. For a "5 for the price of
+  X" offer that means 4 items (no offer), 5, 6 and 16; for a grid, 1x1, a single row, a single
+  column, all filled. Programs often ship sample input: start with it.
+- **Name each test after its scenario** (`five_for_y_discount_with_four`, `ReplaceInOneFile`,
+  `helptext`). When many tests fail at once, the names of the failing ones are the first clue (see
+  "Reading a set of failures").
+
+## Choosing test data
+
+- **Share what's common, override what makes the scenario.** Put default data in the root suite
+  folder and give each test only the files that differ. Each test folder then shows at a glance what
+  its scenario is (*verified* on a supermarket test rig: a shared product catalogue at the root, and
+  in each test only the cart and special offers it needs).
+- **Keep data small and readable.** A reviewer should be able to check the approved output against
+  the input by hand. A 7x16 grid is a good "large" case; 10,000 lines isn't.
+- **Empty files and folders are data too.** A program that only collects files doesn't care about
+  their content, so empty files are fine (git keeps empty files, not empty folders).
+- **An absent file can be a scenario** if the program handles it: a test rig that treats a missing
+  `cart.csv` as an empty cart gets an "empty cart" test with no data at all.
+
+## Keep the program away from the real machine
+
+A test has to give the same result for anyone, anywhere, any day. Look for everything the program
+reads from or writes to outside its arguments and working folder:
+- **Home folder, fixed paths, real services:** redirect them into the sandbox through an environment
+  variable, option or config file (e.g. a log collector reading `~/logs` unless `LOG_LOCATION` is
+  set). If the program has no such setting, adding one is the smallest change that makes it
+  testable; ask the user first. For external programs and services, see texttest-setup-capturemock.
+- **The clock, process ids, random names:** filter them (see below), or better, keep them out of what
+  the test checks. A test rig can pass a fixed date to the code instead of letting it read the clock.
+- **Files written to the working folder** (logs, archives, temp files) land in the sandbox. After the
+  first run, look at the kept sandbox and decide for each one: collate it, or ignore it on purpose
+  (and say so in the scenarios file). *Example:* a puzzle solver writes `minesweeper.log` with
+  millisecond timings on every line. Ignoring it is reasonable; collating it with the timings
+  filtered would also check what it logged.
+- **Delays:** a program that sleeps or waits makes the suite slow, but isn't a correctness problem.
+  Leave it unless the suite gets too slow to run often.
+
+## Test rigs: when there's no command line
+
+TextTest runs a program, but the code to test is often a library, a class or one part of a bigger
+system (a pricing engine, a parser, a rules module). Write a small **test rig**: a script that
+
+1. reads the scenario from plain data files in its working folder (CSV, JSON, text),
+2. builds the objects and calls the code, faking only what can't run in a test (a database
+   catalogue becomes an in-memory one filled from the data file),
+3. prints the outcome with a **printer for the domain object**, e.g. a receipt with each line, each
+   discount and the total, laid out for a person to read.
+
+*Verified* on a supermarket kata: `test_rig.py` reads `catalog.csv`, `offers.csv` and `cart.csv`,
+asks the real `Teller` to check out, and prints the receipt. Each test is just the CSV files that
+differ, and the approved `stdout` is a receipt anyone can check with a calculator. Adding a test
+needs no code at all.
+
+Points that matter:
+- **The rig stays dumb:** read, call, print. No expected values, no assertions, no branching on the
+  scenario. The approved output is the assertion.
+- **The printer shows everything about the result,** not just the one number a test was written for,
+  so changes nobody thought to check still show up. Keep it beside the rig, in the test folder, so
+  changing the production code's own formatting doesn't change what the tests compare. (Or, if the
+  printout *is* the product, use the production printer and accept that its changes show up too.)
+- **Make the data format easy to write by hand,** with names a domain expert would use
+  (`TEN_PERCENT_DISCOUNT`, `KILO`), so new scenarios can come from people who don't read the code.
+- **Point the rig at the code** through the environment, e.g. `PYTHONPATH:${TEXTTEST_ROOT}/../src` in
+  `environment.<app>`, rather than copying the code or installing it.
 
 ## Compare everything the run produces
 
-- stdout, stderr and the exit code are compared automatically.
-- **Files the program writes:** collate them, through a printer if they're binary (below).
+- stdout, stderr and the exit code are compared automatically. Usage messages, warnings on stderr and
+  a non-zero exit for bad input are behaviour too: a test with no arguments is often worth having.
+- **Files the program writes:** collate them, through a printer if they're binary (below). A file
+  edited in place (search and replace) is collated after the run; TextTest only collates files the
+  run created or changed, so a run that should leave it alone gets no result file for it, and a
+  stray edit shows up as a new one.
 - **Changes to a folder:** `create_catalogues:true` gives `catalogue.<app>`, TextTest's list of files
   created, edited or deleted in the sandbox. It shows the new file's name *and* that nothing else
   changed (*verified*). A collate script can't do this: TextTest collates files, not folders.
 - **Keep stderr meaningful.** If a tool the program calls is chatty (banners, statistics), make the
   program quieter (e.g. ffmpeg `-loglevel warning`) rather than filtering all of stderr, so real
   warnings still show and fail the test. A known warning that stays gets approved and noted in the
-  scenarios file.
+  scenarios file. Progress messages a program prints to stderr on purpose ("adding file
+  logs/app1/errors.log") are useful: they show what it did, so keep them.
+- **Interactive programs:** answer their prompts through `stdin.<app>`, one answer per line, and make
+  a test for each answer that matters (yes, no, nothing). The prompt itself is in stdout, so the test
+  also checks what the user was asked. If the program calls another tool (e.g. `diff`) to show the
+  user something, that tool's output is part of the result too, and must exist on every machine that
+  runs the tests.
 
 ## Printers for binary output
 
-A printer is a collate script that prints a file (video, image, database...) as text a diff can show.
+A printer is a collate script that prints a file (archive, database, image, video...) as text a diff
+can show. (A test rig's printer for domain objects, above, follows the same rules.)
 
 - **It prints the file and knows nothing about the test.** No options, expected values, reference
   files or verdicts. A script that checks particular things chosen for one test is a set of
-  assertions: it misses what it wasn't told about. The user rejected exactly that. It should also run
-  by hand on any file.
+  assertions: it misses what it wasn't told about. It should also run by hand on any file.
 - **It never reads the approved results** (or any other expected output) to decide what to print.
   The printout must depend only on the file. A printer that kept the approved character when a value
-  was "close enough" was rejected as backwards, even though it made the tests pass everywhere.
-- **Render it so a person can read it and a diff can show changes.** For a video: the streams; a
-  timeline, one character per 0.1 s, of how much the picture changes and how loud the sound is (cuts,
-  fades, silences); a character thumbnail every second, each cell the nearest of a few named colours,
-  with a legend.
+  was "close enough" made the tests pass everywhere, and was rejected as backwards: it can no longer
+  notice a change.
+- **Look for one the project already has**: a debug dump, an `inspect` or `list` command, a small
+  helper like a `read_dump.py` that lists an archive's members. Reusing it also means the printout
+  matches what developers already look at.
+- **Render it so a person can read it and a diff can show changes.** Examples:
+  - an archive: one line per member with its path and size, in a stable order;
+  - a database: each table's rows, sorted, one per line;
+  - a structured file (JSON, XML): pretty-printed with sorted keys;
+  - a video: the streams; a timeline, one character per 0.1 s, of how much the picture changes and how
+    loud the sound is (cuts, fades, silences); a character thumbnail every second, each cell the
+    nearest of a few named colours, with a legend.
+- **Leave out what depends on the machine, not the program.** File permissions, owners and
+  modification times inside an archive depend on the umask and platform: a tar listing showed mode
+  `438` for members archived on Windows and `436` on macOS, and the sample solution filtered it with
+  `43\d`, which only works by luck. If the program doesn't set those values on purpose, don't print
+  them (or filter the whole field).
 - **The user approves the first printout after looking at the real file** (watching the video). From
   then on the printout is what notices a change.
 - **Make missing data an error, not zero.** A comparison with an empty frame can look like a match.
@@ -63,10 +154,13 @@ A printer is a collate script that prints a file (video, image, database...) as 
 
 ### Coarse on purpose
 
+This matters for printers of *measured* output (images, audio, video, sensor data, floating-point
+results), not for exact data like an archive listing or a receipt.
+
 Any printer that turns a measurement into a character has boundaries: a value sitting right on one
-flips with the slightest difference. Another ffmpeg version, platform or encoder setting changes
-values by a few levels, so a fine printer fails on every other machine. The user prefers a coarser
-printer, with slightly less sensitivity and the occasional re-approval, to anything clever.
+flips with the slightest difference. Another library version, platform or encoder setting changes
+values by a few levels, so a fine printer fails on every other machine. Prefer a coarser printer,
+with slightly less sensitivity and the occasional re-approval, to anything clever.
 
 Ways to make it coarser (*verified* on a video printer):
 - **Average more per character.** Thumbnail cells averaging 2x2 samples (24 across instead of 48)
@@ -97,7 +191,9 @@ Regex filters can't express "close to".
 `[run_dependent_text]` filters apply when comparing; the raw output is what's saved. Filter only
 what genuinely varies, and comment each filter with an example of what it hides, from each platform.
 
-- **Run to run:** sandbox paths, times, file modification times, temporary names.
+- **Run to run:** sandbox paths, times (a timestamp at the start of every log line), file
+  modification times, process ids, temporary names. Keep the label and replace only the value
+  (`process_id=<pid>`), so the line still checks that the program reported it.
 - **Machine to machine:** path separators; memory addresses (`0000024431190880` on Windows,
   `0x7fc48ef06800` on macOS, so `(0x)?[0-9a-fA-F]+`); lines repeated once per CPU thread (drop them:
   a filter without `{REPLACE}` deletes the line).
@@ -107,11 +203,21 @@ what genuinely varies, and comment each filter with an example of what it hides,
   (`#39A146` vs `#39A145`), the filter replaced the hex value but kept the distance from the key
   colour that's computed from it, so the check still means something.
 - If output varies because the program is genuinely non-deterministic, fix the program instead.
+- **Filter narrowly.** `(running at ).*` hides everything after the date, including anything the
+  program later adds to that line. Match the value's shape (`\d\d[A-Z][a-z]{2}\d\d:\d\d:\d\d`) when
+  it's easy to.
+- **Check the filter in the filtered text, not the pass.** A test approved on the same machine passes
+  even if a filter doesn't work; read `framework_tmp/<stem>.<app>cmp` in a kept sandbox (see
+  texttest-python-commandline).
 
 ## Passing on several platforms
 
 Results approved on one platform will fail somewhere else at first. Sort each difference:
-- **Environment** (paths, addresses, CPU counts): filter.
+- **Environment** (paths, addresses, CPU counts): filter. The most common one is the path separator
+  just after the sandbox path, which `{INTERNAL writedir}` doesn't cover: a tutorial's sample
+  solutions approved on Windows passed on macOS in every suite except the one that printed
+  `<sandbox>\fish.txt`, until `\\{REPLACE /}` was added. `home_operating_system` doesn't do this for
+  you.
 - **Tool version** (ffmpeg 9.1 vs 9.0.2 printed different warnings and pixel values one or two levels
   apart): filter, or make the printer coarser. Note the versions the test data was made with.
 - **A real difference in behaviour:** that's a bug, or something to discuss with the user.
@@ -126,6 +232,25 @@ forever), fall back to `uvx --from texttest --with capturemock texttestc` when T
 installed, and exit with TextTest's exit code (0 only when all passed). Then a new clone on any
 platform is one command away from a test run.
 
+## Reading a set of failures
+
+Before opening any one diff, look at the summary: **which** tests failed and **in which files**. The
+pattern usually says what kind of change it is. (*Verified* by running a supermarket suite against
+code variants with one deliberate change each.)
+
+| What the summary shows | What it usually means |
+|---|---|
+| `new results in exitcode, differences in stderr,stdout` | The program crashed. Read stderr (the traceback) first; stdout is just cut short. One percent-discount test did this after a division by zero went in. |
+| Every test fails, all in `stdout` | One change that touches all output: a new banner or header line, a changed layout, a renamed label. Read one diff, check a few others are the same change, then decide once for all of them. |
+| Only the tests for one feature fail (all the `five_for_y_*` tests) | A change in that feature's logic or wording. Read whether it's a new label (`BONUS: 5 for 6.99`) or new numbers. |
+| Tests across several features fail, but not all | A shared calculation changed (totals with discounts added the wrong way round failed every test that had a discount, and none without). Compare the failing set with the passing set to find what they share. |
+| Fewer tests fail than you'd expect from the change | The suite doesn't cover it. Add a test before approving anything. |
+
+Then decide, test by test or group by group: is the new output **right** (approve), **wrong** (it's a
+bug: fix the code, don't approve), or **not for you to decide** (a changed label, a new banner: ask the
+user)? A pure formatting change and a real bug can look the same in the summary; only reading the diff
+tells them apart.
+
 ## Approving
 
 - **Check the user's policy** Some users will want to approve every change because human judgement is needed. Do not silently approve changes if they have this policy - ask the user to view the diff and do it themselves.
@@ -134,5 +259,8 @@ platform is one command away from a test run.
 - **After changing a printer or filter, check the diff is only the intended change** before
   approving, e.g. with a short script that applies the expected rename and compares. A legend change
   or a renamed character should be the only difference.
+- **Approve many tests together only after checking they all have the same diff**, e.g. the same new
+  banner line in every receipt. One test hiding a second, different change in the batch is how bugs
+  get approved.
 - Expect to re-approve occasionally after a tool upgrade: check the diff is only single cells or
   version-specific lines, then approve.
