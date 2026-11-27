@@ -1,6 +1,6 @@
 ---
 name: texttest-python-commandline
-description: Set up and write automated approval tests with TextTest (texttest.org), which runs a program and compares its outputs against approved versions. Use when a Python project contains command-line scripts and has config.<app> / testsuite.<app> / options.<app> files, or the user wants system-level "approval" or "golden master" tests of command-line tools instead of unit tests. Not for pytest or unit tests.
+description: Set up and write automated approval tests with TextTest (texttest.org), which runs a program and compares its outputs against approved versions. Use when a Python project contains command-line scripts and has config.<app> / testsuite.<app> / options.<app> files, or the user wants system-level "approval" or "golden master" tests of command-line tools instead of unit tests. Not for pytest or unit tests. For how to design the tests and printers, and keep them passing on several platforms, see texttest-design.
 ---
 
 # Testing with TextTest
@@ -10,6 +10,9 @@ saves what came out (stdout, stderr, exit code, any files you ask for) and compa
 approved versions stored in the test's folder. A test is a folder of plain text files, not code, so you
 write tests by writing the command line and the starting data, running it once, and approving the
 output after reading it carefully.
+
+This skill is the mechanics: files, config, commands. What a test should be, how to write printers, and
+how to keep results passing on other platforms and tool versions are in **texttest-design**.
 
 ## Documentation
 
@@ -119,8 +122,8 @@ input file), repeat the filters with `stderr:` (*verified*).
 stderr that change with the tool's version. Prefer making the program quieter (for ffmpeg, `-loglevel
 warning`) over filtering all of stderr. Real warnings then still show and fail the test, and users see
 less noise too. This changes the program, so ask the user first. Warnings may still contain memory
-addresses, e.g. `[aac @ 0000024431190880]`. Filter them with
-`stderr: @ [0-9a-fA-F]+\]{REPLACE  @ <address>]}` (*verified*).
+addresses: `[aac @ 0000024431190880]` on Windows, `[aac @ 0x7fc48ef06800]` on macOS. Filter both with
+`stderr: @ (0x)?[0-9a-fA-F]+\]{REPLACE  @ <address>]}` (*verified* on both).
 
 **Pitfall:** the regex needs `\\` for a literal backslash. A single `\` before `{` silently turns into
 an escaped brace. Shell heredocs can also lose backslashes, so read the config file back after writing
@@ -130,7 +133,9 @@ it.
 
 - **Where TextTest is:** on Windows it is usually installed as `texttest.exe` (GUI) and `texttestc.exe`
   (console), e.g. in `C:\TextTest`. Check with `which texttest texttestc` (Git Bash) or
-  `Get-Command texttest`.
+  `Get-Command texttest`. On macOS and Linux, e.g. `~/.local/bin` (see texttest-install). If it isn't
+  installed, `uvx --from texttest --with capturemock texttestc ...` runs the console version without
+  installing anything (*verified* on macOS).
 - **Always pass `-d <root suite folder>`.** Without it, TextTest searches the current folder and its
   immediate sub-folders for any `config.*` file (e.g. `.habit-hooks/config.toml`). It then tries to load
   each one as an application.
@@ -141,6 +146,11 @@ it.
     `printf 'v\nq\n' | texttestc ...` to see the differences, and `printf 'a\n' | ...` to approve.
     **Always give it some stdin**: if stdin stays open (e.g. `texttestc ... | tail`), it waits at the
     prompt forever. `< /dev/null` answers "continue" to every prompt (*verified*).
+    Answering `v` also opens the `diff_program` from the user's personal config (e.g. Meld) in a
+    window, if one is set, as well as printing the text diff (*verified*). To keep windows off the
+    user's screen, run with `-keeptmp < /dev/null` and diff the sandbox's files yourself.
+  - **The exit code** is 0 when every test passed and 1 when any failed (*verified*), so scripts and CI
+    can use it.
   - `-t <name pattern>`: run only some tests. `-ts <suite>` runs one suite, e.g. `-ts find_recording`
     (*verified*).
   - `-keeptmp`: keep the sandboxes, in `~/.texttest/tmp/<app>.<timestamp>/<app>/<suite>/<test>/`.
@@ -185,19 +195,19 @@ Quirks:
   may also load the suite's `config.<app>` as a separate application and print "Rejected Application ...
   does not exist".
 
-## Test Design Guidelines
+## One script to build and test
 
-A test is one logical scenario: one data setup and run of the command. Before adding a new test, ask
-whether its `options.<app>` and data differ from existing tests. If it would be the same, 
-consider improving the existing test instead, with approved output.
-- **Several checks of one run belong in one test.** Check them all through that run's stdout, stderr,
-  exit code and collated files, e.g. a printout of the file it writes (see "Checking files the
-  program writes"). Several tests with identical options that differ only in what they collate or
-  check were rejected by the user: they repeat the same act and run it once per test.
-- **Several runs belong in several tests.** If a scenario needs the command run several ways (e.g.
-  passing, and each of its warnings), make one test for each, not one test with a driver script that
-  runs them all. A combined test was tried and rejected by the user as confusing: the outputs run
-  together, and one exit code stands for several runs.
+Give the project a script that works on every platform, in a new or existing clone, e.g.
+`build_and_test.py` at the repo root using only Python's standard library (*verified* on macOS, in a
+fresh clone and with TextTest not installed):
+1. check the tools the tests need are on PATH (`uv`, and e.g. `ffmpeg`), with a clear message if not;
+2. `uv sync` (creates `.venv` in a new clone, installs dev dependencies such as CaptureMock);
+3. run `texttestc -d <repo>/tests -a <app> -con` plus any arguments it was given, with
+   `stdin=subprocess.DEVNULL`, using `shutil.which("texttestc")` or else the `uvx` command above;
+4. exit with TextTest's exit code.
+
+Build every path from the script's own location (`Path(__file__).resolve().parent`), so it runs from
+any folder. People still run `texttestc` directly to view and approve differences.
 
 ## Checking files the program writes
 
@@ -223,39 +233,25 @@ How it behaves (*verified*):
 - **The collated file's path is added as the script's last argument,** after any arguments written in
   the config.
 - The script runs **in the test's sandbox**, `${TEXTTEST_ROOT}` is expanded, and stdin is empty.
+- It gets the test's environment (its `environment.<app>` variables) plus `TEXTTEST_ROOT`,
+  `TEXTTEST_SANDBOX` and `TEXTTEST_SANDBOX_ROOT` (from the TextTest source).
+- The command is split on whitespace, so paths in it can't contain spaces.
 - Its stdout becomes `video.<app>`. Its stderr goes to `framework_tmp/video.collate_errs` in the kept
   sandbox, not into the results, so look there when the printout is empty or missing.
 - A failing script, or a missing file, shows up as a missing or changed `video.<app>`, so the test fails.
 
-Writing the printer:
-- **Print everything important about the file, and nothing about the test.** No options, no expected
-  values, no reference files, no verdicts like "as expected". The point of an approval test is that
-  it checks everything, and a person judges it once when approving. A script that picks particular
-  things to check, at times or places chosen for one test, is a set of assertions: it misses whatever
-  it wasn't told to look at, and can't be reused. The user rejected exactly that.
-- **Render it so changes show up in a diff.** For a video: its streams; a timeline with one character
-  per short interval for how much the picture changes and how loud the sound is (cuts, fades,
-  silences); and a character thumbnail of the picture at regular times, each cell the nearest colour
-  in a fixed palette with a legend. Pick palette colours the files actually contain, e.g. brand
-  colours, so they print as distinct characters.
-- **The user approves the first printout after looking at the real file** (watching the video). From
-  then on, the printout has to be detailed enough that a visible change fails the test.
-- **Test its sensitivity, and say what you found.** Make variants with small visible changes (a 2%
-  shift, a slightly different colour, a timing 0.1 s later) and count the printout lines that change.
-  Every one should change something. Also make variants that look the same but are encoded
-  differently. Changes there are false alarms, which is what an upgrade of the encoding library will
-  cause. In one case, timelines stayed identical but 15–20 thumbnail cells flipped where a gradient sat
-  between two palette colours. Sensitivity comes first; tell the user how the false alarms look so
-  they can re-approve them quickly.
-- **Make missing data an error, not zero.** A comparison with an empty frame can look like a perfect
-  match.
+What the printer should print, and how to make it coarse enough to give the same printout on
+other platforms and tool versions while still noticing real changes, is in **texttest-design**
+("Printers for binary output"). In short: it prints only the file, never reads the approved results,
+and is tuned by measuring cross-platform differences, false alarms and sensitivity.
+
+To check changes to a folder rather than a file, use `create_catalogues:true` (see texttest-design).
 
 ## Input from an earlier step
 
-A test runs one command. When that command needs the output of another one (step 2 of a pipeline needs
-step 1's result), check in a copy of step 1's output as test data and copy it in with
-`copy_test_path`. Write down in the data folder how it was made, so it can be re-made. A side benefit is
-that changes to step 1 can't break step 2's tests. Ask the user before checking in large binary files.
+When the command needs the output of another one, check in a copy of that output as test data (see
+texttest-design for why) and copy it in with `copy_test_path`. Write down in the data folder how it
+was made. Ask the user before checking in large binary files.
 
 **Check git can see new test data:** a `.gitignore` rule for the project's work folder (e.g. `output/`
 without a leading `/`) also matches a folder of that name under `tests/data/`. Run `git status` or

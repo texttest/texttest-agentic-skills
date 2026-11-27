@@ -59,7 +59,12 @@ new Python version (e.g. `Python314` to `Python315`). Then update `capturemock_p
 
 ## macOS and Linux
 
-Install both into one Python environment. pipx keeps them separate from everything else:
+Install both into one Python environment. With uv (*verified* on macOS), which keeps them
+separate from everything else and puts the commands in `~/.local/bin`:
+```
+uv tool install texttest --with capturemock
+```
+or with pipx:
 ```
 pipx install texttest
 pipx inject texttest capturemock
@@ -77,6 +82,15 @@ Debian/Ubuntu, `pygobject3` and `gtk+3` from Homebrew on macOS). With pipx, use
 `pipx install --system-site-packages texttest` so it can see them. The console version, `texttestc`,
 needs none of this, and is all an agent uses. For viewing differences, install a diff tool such as
 Meld, or set `diff_program` / `view_program` in your personal config.
+
+**Without installing:** `uvx --from texttest --with capturemock texttestc -d tests -a <app> -con`
+downloads and runs the console version in a cached environment (*verified* on macOS). Handy in a
+project's build-and-test script, as a fallback when `texttestc` isn't found.
+
+**The personal config applies in console mode too:** with `diff_program:meld` set, answering `v` at a
+`texttestc -con` prompt opens Meld in a window as well as printing the diff (*verified*). A stale
+`capturemock_path` there, pointing at a folder that no longer exists, did no harm with a pip-style
+install (*verified*), but remove it to avoid confusion.
 
 The pip route is also possible on Windows (`python -m texttestlib`), but the GUI's GTK dependencies are
 much harder to get there. Use the installer instead.
@@ -175,5 +189,11 @@ git, use any other command that's on PATH. On Windows, read the warning under Pr
   every step above, including the System32 limitation (intercepting `hostname` recorded nothing).
   Replay also works with a project's `.venv` activated, and with the intercepted program removed from
   PATH.
-- **macOS and Linux:** written from the TextTest and CaptureMock documentation, not tried yet. Whoever
-  first sets one up, update this section with what worked.
+- **macOS** (Apple Silicon, macOS 14, no pipx but uv installed): `uv tool install texttest --with
+  capturemock` installed TextTest 4.5.0 and CaptureMock 2.11.0 together and put `texttest`/`texttestc`
+  in `~/.local/bin`. `texttestc` needed no GTK, and the `uvx` form worked too. A project's tests
+  approved on Windows ran, including CaptureMock replays of Python calls recorded on Windows. The
+  install check above wasn't run step by step. Results that differed between the platforms (memory
+  addresses, ffmpeg versions) are covered in the texttest-design skill.
+- **Linux:** written from the TextTest and CaptureMock documentation, not tried yet. Whoever first
+  sets one up, update this section with what worked.

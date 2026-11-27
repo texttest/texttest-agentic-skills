@@ -189,6 +189,21 @@ intercepts = mypackage.api_client.fetch_record
 - The recording is `pythonmocks.<app>`, recorded and approved with `-rectraffic 1` like command lines.
   Read it before approving: it holds whatever the API returned, e.g. private links.
 - Tests that don't call the function are unaffected, so the rc file can stay in the suite's top folder.
+- **A recording made on Windows replays on macOS** (*verified*: tests recorded on Windows passed on
+  macOS with no change).
+
+**Intercepting a class** (*verified*, on Windows and macOS): `intercepts =
+mypackage.catalogue.airtable_catalogue.AirtableCatalogue` records each call to the object's methods,
+e.g. `find(...)`, and what came back. Give the program a small interface (e.g. a `VideoCatalogue`
+protocol) with that class as the one real implementation, so the boundary CaptureMock replaces is
+clear. Points that mattered:
+- **Values that cross the boundary need a `repr` that evaluates back to the object, with full module
+  names** (e.g. `mypackage.catalogue.VideoRecord(...)`): on replay CaptureMock evaluates the recorded
+  text.
+- **Constructing the class takes no secrets**, and it loads the token inside each call. The token
+  then never reaches the recording, and isn't needed on replay.
+- **Don't make the class subclass a `typing.Protocol`:** CaptureMock then tries to build its replay
+  class with the protocol as a base, and fails. Structural typing doesn't need the subclass.
 
 ## Other rc file settings (from the source, not tried)
 
@@ -202,4 +217,4 @@ intercepts = mypackage.api_client.fetch_record
 - Replay of a call that isn't recorded; mixed mode in practice.
 - `->ERR:` and `->EXC:` in practice: a failing command, and the program's error handling.
 - Large binary file edits, and `ignore_edits`.
-- Behaviour on macOS and Linux.
+- Command-line interception on macOS and Linux (Python interception replays on macOS, see above).
