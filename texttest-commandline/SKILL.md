@@ -241,42 +241,8 @@ it.
 
 ## Running and approving
 
-- **Where TextTest is:** on Windows it is usually installed as `texttest.exe` (GUI) and `texttestc.exe`
-  (console), e.g. in `C:\TextTest`. Check with `which texttest texttestc` (Git Bash) or
-  `Get-Command texttest`. On macOS and Linux, e.g. `~/.local/bin` (see texttest-install). If it isn't
-  installed, `uvx --from texttest --with capturemock texttestc ...` runs the console version without
-  installing anything.
-- **Always pass `-d <root suite folder>`.** Without it, TextTest searches the current folder and its
-  immediate sub-folders for any `config.*` file (e.g. `.habit-hooks/config.toml`). It then tries to load
-  each one as an application. `-d` pointing at the folder *above* the suite also works (it finds
-  `test/config.<app>` one level down), but has the same risk, so prefer the suite folder itself. Add
-  `-a <app>` when the folder holds more than one application.
-- **Commands:**
-  - `texttest -d tests`: GUI. Easiest for people to review and approve.
-  - `texttestc -d tests -a yt -con`: console mode, for agents. It asks about each failed test:
-    `View details(v), Approve(a) or continue(any other key)?`. Pipe the answers in, e.g.
-    `printf 'v\nq\n' | texttestc ...` to see the differences, and `printf 'a\n' | ...` to approve.
-    **Always give it some stdin**: if stdin stays open (e.g. `texttestc ... | tail`), it waits at the
-    prompt forever. `< /dev/null` answers "continue" to every prompt.
-    Answering `v` also opens the `diff_program` from the user's personal config (e.g. Meld) in a
-    window, if one is set, as well as printing the text diff. To keep windows off the
-    user's screen, run with `-keeptmp < /dev/null` and diff the sandbox's files yourself.
-  - **The exit code** is 0 when every test passed and 1 when any failed, so scripts and CI
-    can use it. A `-d` folder that doesn't exist, or an `-a` with no matching `config.<app>`, exits
-    1. **But when the application loads and no test is selected, it exits 0**: a
-    `testsuite.<app>` naming only missing folders, or a `-t` that matches nothing, prints
-    `Rejected Application ... no tests matching the selection criteria found` and exits 0. A build
-    script should treat "Rejected Application" in the output, or no "succeeded"/"FAILED" lines, as a
-    failure.
-  - `-t <name pattern>`: run only some tests. `-ts <suite>` runs one suite, e.g. `-ts find_recording`.
-  - `-keeptmp`: keep the sandboxes, in `~/.texttest/tmp/<app>.<timestamp>/<app>/<suite>/<test>/`.
-    Without it, the sandbox is deleted at the end, even for failed tests. Delete the ones you kept
-    afterwards, by name. The folder may hold the user's own kept runs, so don't delete everything in it.
-- **Approving by hand**: run with `-keeptmp < /dev/null`, read the new `stdout.<app>`,
-  `stderr.<app>` and `exitcode.<app>` in the sandbox, and copy the right ones into the test folder.
-  This is the same as approving, and lets you read everything before deciding.
-- **A new test's first run** reports "FAILED ... new results in exitcode,stderr,stdout". Read the new
-  output and check it's right **before** approving. Approving decides what the test checks.
+How to run the tests, choose which ones, read the results and diffs, approve, and report to the
+user is in **texttest-running-tests**. 
 
 
 ## Check it really works
@@ -321,7 +287,7 @@ fresh clone even with TextTest not installed:
 3. run `texttestc -d <repo>/tests -a <app> -con` plus any arguments it was given, with
    `stdin=subprocess.DEVNULL`, using `shutil.which("texttestc")` or else the `uvx` command above;
 4. exit with TextTest's exit code, except exit non-zero if the output says "Rejected Application"
-   (no tests ran, which TextTest reports as success; see "Running and approving").
+   (no tests ran, which TextTest reports as success; see texttest-running-tests).
 
 Build every path from the script's own location (`Path(__file__).resolve().parent`), so it runs from
 any folder. People still run `texttestc` directly to view and approve differences.

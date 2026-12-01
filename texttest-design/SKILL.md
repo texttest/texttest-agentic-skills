@@ -201,6 +201,10 @@ what genuinely varies, and comment each filter with an example of what it hides,
 - **Check the filter in the filtered text, not the pass.** A test approved on the same machine passes
   even if a filter doesn't work; read `framework_tmp/<stem>.<app>cmp` in a kept sandbox (see
   texttest-commandline).
+- **A new filter for a failing test can be checked without re-running it:** reconnect to the kept
+  run with `-reconnect <run folder> -reconnfull` ("Recompute Status" in the GUI), and TextTest
+  compares the old raw output again with the new filters. See texttest-running-tests ("Scrubbing an
+  insignificant change"), which also says to ask the user before scrubbing.
 
 ## Passing on several platforms
 
@@ -244,17 +248,9 @@ tells them apart.
 
 ## Approving
 
-- **Check the user's policy** Some users will want to approve every change because human judgement is needed. Do not silently approve changes if they have this policy - ask the user to view the diff and do it themselves.
-- **Read every new result before approving.** Approving without reading turns a bug into the expected
-  result. If something is surprising, tell the user rather than approving it.
-- **After changing a printer or filter, check the diff is only the intended change** before
-  approving, e.g. with a short script that applies the expected rename and compares. A legend change
-  or a renamed character should be the only difference.
-- **Approve many tests together only after checking they all have the same diff**, e.g. the same new
-  banner line in every receipt. One test hiding a second, different change in the batch is how bugs
-  get approved.
-- Expect to re-approve occasionally after a tool upgrade: check the diff is only single cells or
-  version-specific lines, then approve.
+The user's approval policy, how to approve from the console, and what never to approve are in
+**texttest-running-tests**. In short: read every new result before approving, and if something
+is surprising, tell the user rather than approving it.
 
 ## Known bugs: a test that fails for a reason you already know
 

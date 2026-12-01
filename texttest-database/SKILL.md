@@ -214,7 +214,7 @@ Three ways to get a test whose starting data isn't just a copy of another's:
 
 ## Running and approving
 
-Nothing special: run, read the change files with the rest, approve (see texttest-commandline).
+Nothing special: run, read the change files with the rest, approve (see texttest-running-tests).
 Creating a database per test takes a moment: the vending machine suite's 4 tests take about 13
 seconds together, most of it building and starting the .NET service. SQLite needs no server
 start, so it adds least.
