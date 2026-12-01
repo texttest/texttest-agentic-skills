@@ -391,7 +391,7 @@ How it behaves:
   sandbox, not into the results, so look there when the printout is empty or missing.
 - A failing script, or a missing file, shows up as a missing or changed `dump.<app>`, so the test fails.
 
-What the printer should print is in **texttest-design**. For a printer of rendered videos, see **texttest-video-editing**.
+What the printer should print is in **texttest-design**. For a printer of rendered videos, see **texttest-video-editing**; for web pages, **texttest-webgui**; for Excel files, **texttest-spreadsheet**.
 
 **Files whose names change each run**: use wildcards in the path, and `*` as the stem. The CI script
 writes `src_update`, `log.localhost` and `log.my_other_machine` into a timestamped folder such as

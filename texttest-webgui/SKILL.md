@@ -1,0 +1,363 @@
+---
+name: texttest-webgui
+description: Approval-test a web application through its HTML user interface with TextTest - a Python test rig drives a real browser with Selenium (headless by default), each test is a short use-case script of user actions, the rig saves the page's HTML at checkpoints, and html2ascii (from the uitext package) prints each page as ASCII art (headings, text, buttons, fields, dropdowns, checkboxes, tables, icons, dialogs) that TextTest compares. Use when testing a web front end (Vue, React, Angular, plain HTML) end to end with TextTest; when writing the rig, step definitions and use_case.py files; when setting up collate_file / collate_script for *_page.html; when tuning what html2ascii shows (--ignore, --icons, --modals, --show-invisible); when a page printout shows hidden elements, misses typed text or differs between runs; or when watching a test run slowly in a visible browser. The services behind the GUI are texttest-microservices / texttest-mock-http; printers in general are texttest-design.
+---
+
+# Test a web GUI by printing its pages as text
+
+A web page is hard to diff as HTML: the markup is full of framework attributes, CSS classes and
+generated ids that change for reasons nobody cares about, and a pixel screenshot is worse. The
+approach here:
+
+1. A **test rig** starts a real browser with Selenium and opens the application.
+2. Each test is a **use case**: a few lines of Python saying what a user does ("enter contact
+   details", "submit the newsletter form", "wait for the response"), built from **step
+   definitions** the rig provides.
+3. At **checkpoints** (at least at the start and the end) the rig saves the browser's current HTML
+   to `<checkpoint>_page.html`.
+4. TextTest **collates** each `*_page.html` through **html2ascii**, which prints the page as ASCII
+   art showing what a user sees. That printout is what gets approved and compared.
+
+A person approves the first printout after looking at the real page; from then on any visible
+change to the page shows up as a readable diff.
+
+The general mechanics (config, `collate_file`/`collate_script`, running, approving) are in
+**texttest-commandline**; what a printer should and shouldn't show is in **texttest-design**. The
+services behind the GUI are **texttest-microservices** (several services) or **texttest-mock-http**
+(one).
+
+## Worked example
+
+[texttest/BeeFriendly](https://github.com/texttest/BeeFriendly): a Vue.js front end
+(`bee-friendly-ui`, Vite dev server on `localhost:3000`) over several Python Flask services, with a
+garden quiz ("how good is your garden for bees?") and a newsletter sign-up. The GUI tests are in
+`texttest/` (app name `bee`), with two tests:
+- `Newsletter`: type a name and email, submit, wait for the greeting.
+- `ScoreGarden`: choose a garden size, tick a flower, submit, wait for the score.
+
+The services and the front end are started by hand before the tests run (the repository README says
+how); the tests don't start them. `start_texttest.bat` makes the venv and opens the GUI. The examples
+below come from it.
+
+```
+texttest/
+  config.bee             executable, collation, filters (Windows paths)
+  config.bee.posix       overrides the interpreter and html2ascii paths
+  testsuite.bee          Newsletter, ScoreGarden
+  fixture.py             the rig: opens the browser, runs use_case.py, closes
+  step_definitions.py    what a user can do, in the application's words
+  Newsletter/
+    use_case.py          this test's actions
+    start_page.bee       the page before anything happened (html2ascii output)
+    end_page.bee         the page at the end
+    stdout.bee, stderr.bee
+```
+
+## The use case: one test, in the user's words
+
+```python
+# Newsletter/use_case.py
+from step_definitions import *
+
+enter_contact_details("Charles Darwin", "charles@example.com")
+submit_newsletter()
+wait_for_newsletter_response()
+```
+
+The config copies it into the sandbox (`copy_test_path:use_case.py`), and the rig runs it with
+`exec` after opening the page:
+
+```python
+# fixture.py
+def run_client(url):
+    import step_definitions
+    step_definitions.setup(url)
+    try:
+        if os.path.isfile("use_case.py"):
+            exec(compile(open("use_case.py").read(), "use_case.py", 'exec'))
+    finally:
+        step_definitions.close()
+
+if __name__ == "__main__":
+    run_client("http://localhost:3000/")
+```
+
+- **Use cases say what, step definitions say how.** Element ids, Selenium calls and waits all live in
+  `step_definitions.py`. When the page's markup changes, one step definition changes, not every
+  test. Name steps after what the user does, not after the widget.
+- **The `finally` matters**: `close()` saves the end page even when a step fails, so a failing test
+  shows the page as it was when it went wrong, and the browser is always closed.
+- **A test with no `use_case.py`** just opens the page and prints it: a cheap smoke test.
+
+## Step definitions
+
+From `step_definitions.py`:
+
+```python
+def setup(url):
+    global driver
+    delay = float(os.getenv("USECASE_REPLAY_DELAY", "0"))
+    options = webdriver.ChromeOptions()
+    if delay:
+        options.add_argument("--start-maximized")     # someone wants to watch
+    else:
+        options.add_argument("--headless=new")
+    options.set_capability('goog:loggingPrefs', {'browser': 'ALL'})
+    driver = webdriver.Chrome(options=options)
+    driver.get(url)
+    print_html_page("start_page")
+
+def print_html_page(page_name):
+    with open(f"{page_name}.html", "w", encoding="utf-8") as f:
+        f.write(driver.page_source)
+
+def enter_contact_details(name, email):
+    driver.find_element(By.ID, "newsletter_name").send_keys(name)
+    driver.find_element(By.ID, "newsletter_email").send_keys(email)
+
+def submit_newsletter():
+    driver.find_element(By.ID, "newsletter_submit").click()
+
+def wait_for_newsletter_response():
+    WebDriverWait(driver, 10).until_not(
+        EC.text_to_be_present_in_element((By.ID, "newsletter_greeting"), "Loading..."))
+
+def close():
+    print_html_page("end_page")
+    driver.quit()
+```
+
+Points that matter:
+- **Find elements by stable ids** the developers put there for the purpose (`id`, or a
+  `data-test-id` attribute), not by CSS classes or XPaths into the layout. Ask for ids to be added
+  to the front end where they're missing: that's a small change that makes the tests far less brittle.
+  For things that move or have no id (each flower in the quiz), build the id from data:
+  `By.ID, f"label_{flower}"`.
+- **Wait for the application, never `sleep`.** After an action that calls a server, wait for the
+  page to show it's done: here the "Loading..." text going away. Without the wait the end page is
+  captured mid-request and the test fails at random. Give waits a timeout well above the slowest
+  normal response (BeeFriendly's started at 1 second and timed out on a machine running all the
+  services; 10 to 30 seconds is usual), and on timeout write something to stderr before raising, so
+  the failure says which wait it was.
+- **Click what a user clicks.** BeeFriendly's flower checkboxes are hidden by CSS and the user clicks
+  the label, so `select_flowers` clicks `label_<flower>`; clicking the hidden `<input>` fails with
+  "element not interactable".
+- **Headless by default, visible when asked.** `USECASE_REPLAY_DELAY` is the variable TextTest sets
+  from the "Replay pause (sec)" option on the Running tab (`-delay` on the command line). The rig uses
+  it to show a maximised browser instead of a headless one, so a person can watch a failing test.
+  (BeeFriendly's rig doesn't pause between steps; uitext's helpers, below, sleep that long before
+  each action.)
+- **Chrome and its driver** come from Selenium Manager: the first run downloads a matching Chrome for
+  Testing if Chrome isn't installed, so that run is slower and needs the network.
+
+## Saving pages and printing them
+
+The rig writes `<name>_page.html`; the config collates each one through html2ascii:
+
+```
+# config.bee
+executable:${TEXTTEST_HOME}/texttest/fixture.py
+interpreter:${TEXTTEST_HOME}/venv/Scripts/python.exe
+copy_test_path:use_case.py
+
+[collate_file]
+*_page:*_page.html
+
+[collate_script]
+*_page:${TEXTTEST_HOME}/venv/Scripts/html2ascii.exe
+
+[run_dependent_text]
+*_page:client-id
+*_page:\.[^.]+(\.jpg){REPLACE \1}
+```
+```
+# config.bee.posix
+interpreter:${TEXTTEST_HOME}/venv/bin/python
+
+[collate_script]
+*_page:${TEXTTEST_HOME}/venv/bin/html2ascii
+```
+
+- **The wildcard pair** makes every `<name>_page.html` the rig writes into a result file
+  `<name>_page.<app>`, so adding a checkpoint needs no config change.
+- **html2ascii is a console script of the `uitext` package** (`pip install uitext`, here through
+  `requirements.txt` into the venv). uitext declares no dependencies but imports Selenium on load,
+  so install `selenium` too (the rig needs it anyway). The path differs between Windows (`Scripts/html2ascii.exe`)
+  and POSIX (`bin/html2ascii`). Keep the difference in `config.<app>.posix`.
+- **Filter what changes between runs** in the printout: here a client id and the content hash Vite
+  puts in asset file names (`azalea_banner.4f2a1c.jpg` → `azalea_banner.jpg`).
+- **Choose checkpoints deliberately.** Start and end are the minimum. Add one after a step whose
+  intermediate state matters (a validation message, a dialog that then closes), e.g.
+  `print_html_page("after_submit_page")`. More pages means more to read when the layout changes.
+
+What the printout looks like (`ScoreGarden/end_page.bee`):
+
+```
+Image 'azalea_banner.jpg'
+
+Bee Friendly
+============
+
+We all need more flowers and pretty insects in our lives. Use this page to assess how best to help our small furry flying friends.
+
+How good is your garden for bees?
+=================================
+
+Size of garden:
+Dropdown (Please select one, Windowbox, Balcony, Small < 15 m2, Medium < 50 m2, Large < 100 m2, Extra Large > 100 m2)
+Check all the flowers that are blooming:
+[ ] Azalea
+[ ] Daisy
+...
+Button 'Submit'
+Your score: Top marks! Bees love your balcony garden.
+
+Sign up for our newsletter!
+===========================
+
+Name: === ===
+Email: === ===
+Button 'Submit'
+```
+
+## What html2ascii prints
+
+From uitext 1.4.0:
+
+| HTML | Printed as |
+|---|---|
+| `<h1>`–`<h4>` | the text, underlined with `=`, with a blank line before |
+| `<p>`, `<div>`, `<br>` | line breaks; text runs are joined and their whitespace collapsed |
+| `<b>` | `*bold*` |
+| `<a>` | `text->` |
+| `<nav>` | `(Navigation: ... )` |
+| `<ul>`/`<li>` | `- item`, nested items indented |
+| `<img>` | `Image '<file name of src>'` |
+| `<button>` | `Button 'Submit'` |
+| `<input type=submit/button>` | `Button '<value>'`, plus ` (submit)` |
+| text-like `<input>` | `=== ===`, or `=== _<placeholder>_ ===`; ` (password)` for passwords |
+| checkbox / radio | `[ ] ` / `( ) ` |
+| `<select>` | `Dropdown (option, option, ...)`, all options in order |
+| `<textarea>` | a box drawn with `==========` lines |
+| `<table>` | a grid, `<thead>`/`<th>` rows as a header between `___` lines |
+| `<i class="fa-...">`, Kendo `k-i-...`, `icon-...` classes | `:fa-trash:` |
+| `<dialog open>` | the dialog only (see below) |
+| `<script>`, `<style>`, `<noscript>`, `<head>` | nothing |
+
+Options, given on its command line:
+- `--ignore class1,class2`: leave out elements with these CSS classes and everything inside them
+  (spinners, cookie banners, version footers, ads, a live clock).
+- `--icons class1,class2`: print these classes (or element ids) as `:name:` icons, for icon sets
+  other than Font Awesome and Kendo.
+- `--modals class1,class2`: an element with one of these classes is a modal dialog. When one is in
+  the page, **only the dialog is printed**, between `____ Modal dialog ____` lines, as a user sees
+  only the dialog. Same for an open `<dialog>`.
+- `--show-invisible`: print hidden elements too (see below).
+- Several files at once print one after the other, each under a `--- <name> ---` heading (a leading
+  `001_` is dropped from the name).
+
+Options go in `collate_script` itself; TextTest adds the page's path after them:
+```
+[collate_script]
+*_page:${TEXTTEST_HOME}/venv/Scripts/html2ascii.exe --ignore spinner,cookie-banner --modals modal-dialog
+```
+
+### What it doesn't show: know this before approving
+
+html2ascii reads the HTML, and `driver.page_source` is the DOM serialised as markup. Anything that
+lives only in the DOM's *properties*, not its attributes, is invisible to it:
+
+- **Text typed into a field is not printed.** `Newsletter/end_page.bee` still shows `Name: === ===`
+  after "Charles Darwin" was typed. html2ascii never prints an input's value, only its placeholder.
+- **Ticked checkboxes and radio buttons print as unticked** (`[ ] Daisy` in `ScoreGarden` although
+  Daisy was clicked), and a **dropdown prints all its options, not the one chosen**.
+- **Disabled buttons look like enabled ones.**
+
+So the printout shows what the page *says* (headings, messages, results, which elements exist), not
+the state of the form. Check the state through what the application does with it (the score names the
+balcony garden), or have a step definition print the values that matter to stdout, which is
+compared too:
+```python
+def print_form_state():
+    for field_id in ("newsletter_name", "newsletter_email"):
+        print(field_id, "=", driver.find_element(By.ID, field_id).get_attribute("value"))
+```
+
+**Hidden elements** are left out only when the HTML says so:
+- inline `style="display:none"` (Vue's `v-show`, jQuery's `.hide()`), or positioned off-screen with
+  a negative `left`/`top`;
+- a `hidden="..."` or `visibility="hidden"` attribute with a value. A bare `<div hidden>` **is
+  printed** (the parser sees no value);
+- a `data-test-explicit-display="none"` attribute (below).
+
+Elements hidden by a **stylesheet class** (`.flowerCheckbox { display:none }`, a collapsed
+accordion, a closed dropdown menu) are printed as if visible. That's why BeeFriendly's hidden
+checkboxes still appear as `[ ]`. Elements a framework removes from the DOM (Vue's `v-if`, React
+conditional rendering) are simply not there, which is the easy case. When stylesheet-hidden content
+clutters the printout, either `--ignore` its class, or stamp the browser's computed display into the
+HTML before saving it: uitext's `selenium_utils` does that with
+`add_explicit_display_tags = "<css selector>"` (it runs `value_of_css_property("display")` on each
+matching element and writes `data-test-explicit-display`, which html2ascii obeys). That costs a
+browser round trip per element, so keep the selector narrow.
+
+## uitext's ready-made helpers
+
+The `uitext` package also has `uitext.selenium.selenium_utils`, a library of step-definition helpers
+BeeFriendly doesn't use but a new suite can start from:
+- `setup(url, browser="chrome"|"firefox"|"edge")`, headless at 1920x1080 unless
+  `USECASE_REPLAY_DELAY` is set (`USECASE_SCREEN_SIZE` changes the size, `USECASE_UI_LANGUAGE` the
+  browser language); downloads go to `<sandbox>/downloads`, and `wait_for_download()` waits for one.
+- `run_usecase()` runs `usecase.py` (no underscore, unlike BeeFriendly's `use_case.py`) and on an
+  exception saves `termination_page.html` before re-raising.
+- Finders by `By.TEST_ID` (`data-test-id`), `enter_text`, `select_from_dropdown`,
+  `wait_and_click` (retries stale and covered elements), `wait_for_visible`/`wait_for_invisible`,
+  `wait_for_case_insensitive_text`, and hover, right-click, and keyboard helpers.
+- `capture_all_text(name)` saves `<name>.html` *and* a `.png` screenshot, never overwriting:
+  a second capture with the same name becomes `<name>_2nd_page`, `_3rd_`, ... With
+  `capture_numbered = True` it prefixes `001_`, `002_`, ... so pages sort in the order taken.
+  It can also inline shadow-DOM content (`find_shadow_dom_info`) so web components get printed.
+- `close()` fetches **the browser console log** and writes it to stderr: warnings and errors
+  (`global_error_level`) go to `browser_console_error_file`, the rest to `browser_console_file`.
+  Comparing these catches JavaScript errors the page doesn't show. BeeFriendly asks Chrome to keep
+  the log (`goog:loggingPrefs`) but never reads it: a cheap improvement.
+
+## Making a new test
+
+1. Copy a test folder, keep `use_case.py`, delete the results, add the name to `testsuite.<app>`.
+2. Write the use case from existing step definitions; add a step definition if a user action is
+   missing.
+3. Run it (services up). It fails with "new results" for each page. **Read every printout against
+   the real page**, in a visible browser (`-delay 1`) or from the saved `.html`: the printout is easy
+   to approve without noticing it shows an error message or a half-loaded page.
+4. Approve.
+
+When a layout change fails every test at once, read one diff, check it's only the intended change,
+and approve them all together (texttest-design: reading a set of failures).
+
+## Troubleshooting
+
+- **No page results at all, and `ERR_CONNECTION_REFUSED` in stderr**: the front end isn't running, or
+  not at the URL the rig opens. The rig doesn't start it, and `setup()` runs before the `try`, so
+  nothing is saved and the browser isn't closed.
+- **The end page still says "Loading..." or an old value, now and then**: a missing or too-short
+  wait. Wait for the result, not for time.
+- **"Timed out" on stderr, and the end page shows an error message**: the service behind the action
+  failed or isn't running (BeeFriendly: "We're sorry, we're not able to ... at the moment"). Look at
+  that service, not the GUI. Both messages are captured, so the failure explains itself.
+- **"element not interactable" / "element click intercepted"**: the element is hidden, covered or not
+  yet rendered. Click what the user clicks (a label, not a hidden input), or wait until it's
+  clickable.
+- **A printout differs only in a file name, id or number that changes per run or per build**: add a
+  `[run_dependent_text]` filter for `*_page`, like BeeFriendly's asset hash.
+- **Printouts differ between machines**: often window size (responsive layouts change what's shown:
+  fix the size, as uitext does), browser language, or time zone in dates.
+
+## Known gaps
+
+Not yet covered by these skills. Find out what happens before relying on one:
+- Starting the front end and the services from the rig, so the GUI tests run without manual setup,
+  and recording the browser's calls to the back end with CaptureMock (uitext has
+  `add_capturemock_cookie` for a proxy that routes by cookie, not shown here).
+- Recording use cases by clicking in a browser rather than writing them.
+- Browsers other than Chrome in practice, and running in CI without a display.
+- Canvas, charts and maps, which have no text in the HTML.

@@ -1,6 +1,6 @@
 ---
 name: texttest-microservices
-description: Test a system of several HTTP services that call each other (microservices, in any language) with TextTest and CaptureMock - every test starts the whole system on free ports, with a CaptureMock proxy on each service-to-service connection that records the traffic between them, so each test shows what each service asked the others and what they answered. Any service can then be left out and replayed from those recordings, to test one service alone, faster, with failures pointing at the service that changed. Use when the program under test is several services rather than one; when writing the test rig that starts them in dependency order and wires them together through proxies; when choosing which services run for real; when reading <client>-<server>-mocks files. Testing a single HTTP service is texttest-mock-http; a service's database is texttest-dbtext.
+description: Test a system of several HTTP services that call each other (microservices, in any language) with TextTest and CaptureMock - every test starts the whole system on free ports, with a CaptureMock proxy on each service-to-service connection that records the traffic between them, so each test shows what each service asked the others and what they answered. Any service can then be left out and replayed from those recordings, to test one service alone, faster, with failures pointing at the service that changed. Use when the program under test is several services rather than one; when writing the test rig that starts them in dependency order and wires them together through proxies; when choosing which services run for real; when reading <client>-<server>-mocks files; when tracing headers (OpenTelemetry traceparent, Jaeger uber-trace-id) make every recording differ; when a system so far tested only through its web GUI should get service-level tests. Testing a single HTTP service is texttest-mock-http; a service's database is texttest-dbtext; driving the web front end is texttest-webgui.
 ---
 
 # Test a microservices system by recording the traffic between services
@@ -209,6 +209,22 @@ record_for_client = true
 ignore_http_headers = ETag,X-Powered-By,Origin,Accept-Encoding,Accept-Language,Server,uber-trace-id,Access-Control-Allow-Origin,Vary
 ```
 
+### Tracing headers and exporters
+
+Distributed tracing puts a new trace id on **every** internal call, so its headers must be ignored or
+every connection file differs on every run. Which header depends on the library:
+- the old Jaeger client (as in newsletter-microservices): `uber-trace-id`, plus `uberctx-*` for
+  baggage;
+- **OpenTelemetry** (as in BeeFriendly, below), whose `requests` instrumentation sends the W3C
+  headers: `traceparent`, and `tracestate` and `baggage` when they're set. Add
+  `traceparent,tracestate,baggage` to `ignore_http_headers`.
+
+Also decide where the services send their spans during a test. An OpenTelemetry service exports to
+`http://localhost:4318` by default; with no collector there it logs export errors into its
+`<service>_log`, at times that vary. Set `OTEL_TRACES_EXPORTER=none` in the rig's `testenv` (or point
+`OTEL_EXPORTER_OTLP_ENDPOINT` at a collector you mean to use). Check how your services read these
+variables: BeeFriendly's `tracing.py` accepts `otlp`, `console` and `none`.
+
 ## Choosing which services run
 
 The suite's config module, `texttest/texttest_config_modules/newsletter_config.py`, adds a field to
@@ -300,6 +316,52 @@ for several services:
 - **Give each service its database name from the rig** (`USERS_DB_NAME`), unique per test, as with
   the ports.
 
+## Starting from the GUI: a system with no service-level tests yet
+
+[texttest/BeeFriendly](https://github.com/texttest/BeeFriendly) is a second example, at an earlier
+stage. A Vue.js front end calls two chains of Python Flask services:
+
+```
+browser ──> newsletter ──> users ──> MariaDB          (newsletter sign-up)
+                       └─> greeting
+browser ──> garden_scorer ──> flowers ──> MariaDB     (garden quiz)
+```
+
+(`quizz` also calls `garden_scorer` but the front end doesn't use it.) The services are traced with
+OpenTelemetry and Jaeger. Its TextTest suite, `texttest/` (app `bee`), drives the **front end** with
+Selenium and compares the pages as text (see **texttest-webgui**). All the services, the front end
+and the databases are started by hand first, on their fixed ports; the tests start nothing and there
+are no proxies.
+
+That is a sensible **first step** for a microservices system with no tests: one GUI test per user
+journey pins down what the whole system does, without changing any service. What it doesn't give:
+- **A failure doesn't say which service changed.** The page says "We're sorry, we're not able to ...",
+  and you go looking in each service's console.
+- **The tests share the running services and their databases.** A test that creates data (a name the
+  `users` service hasn't seen is saved) passes the first time and differs after. Keep GUI tests to
+  data that's already there, or give the services a private database per test (texttest-dbtext),
+  which needs the rig to start them.
+- **Nothing runs without everything running.**
+
+Moving it towards the approach in this skill, in order:
+1. **Give every service the three abilities** in "What each service must do". In BeeFriendly,
+   `newsletter`, `users` and `greeting` already have `DYNAMIC_PORTS` and `<SERVICE>_URL` variables
+   (they are the newsletter-microservices services); `garden_scorer` calls
+   `http://localhost:3005` hard-coded, and `garden_scorer` and `flowers` always listen on fixed ports
+   with a fixed database name.
+2. **Make the front end's service addresses configurable.** The browser is the outside client, and it
+   calls `http://localhost:3010` and `http://localhost:3004`, compiled into the Vue components. To
+   put proxies (or free ports) behind the GUI, the front end has to read its API base URLs from its
+   build configuration (for Vite, `import.meta.env.VITE_...` variables), and the rig has to start
+   the dev server with them.
+3. **Write a rig that starts the services**, as above, and add **service-level tests** that replay
+   recorded requests (`client-<service>-mocks`) for each public service the browser calls. These run
+   without a browser, so they are fast and say which service failed. Keep a few GUI tests for the
+   journeys.
+
+Steps 2 and 3 for the GUI tests themselves (starting the front end from the rig, recording the
+browser's traffic through proxies) haven't been done in an example yet: see "Known gaps".
+
 ## Troubleshooting
 
 - **Everything passes instantly**: no services were chosen (see "Choosing which services run").
@@ -325,3 +387,6 @@ Not yet covered by these skills. Find out what happens before relying on one:
 - Services in other languages or in containers (the approach needs only the `_URL` variables and a
   free port, but the example is all Python started from source).
 - Two calls to the same connection made in parallel: the order in the recording may vary.
+- A web front end in front of the services: starting it from the rig with the services' addresses,
+  and recording the browser's calls through proxies while a Selenium test drives it (BeeFriendly's
+  GUI tests use services started by hand; see "Starting from the GUI").
