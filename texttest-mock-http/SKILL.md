@@ -1,6 +1,6 @@
 ---
 name: texttest-mock-http
-description: Test a web service or HTTP API (in any language - ASP.NET, Java, Node, Python) with TextTest by recording HTTP requests made against it once, through CaptureMock's HTTP proxy, and replaying them against the real service in every later run, comparing its responses. Use when the program under test is a server rather than a command line; when setting up server_protocol = http and record_for_client in capturemockrc; when writing the test rig that starts the service, records through the proxy (e.g. from Swagger UI) and replays with capturemock.replay_for_server; when reading, hand-writing or editing httpmocks files to make new tests. The general CaptureMock workflow is in texttest-setup-capturemock; a database behind the service is in texttest-dbtext.
+description: Test a web service or HTTP API (in any language - ASP.NET, Java, Node, Python) with TextTest by recording HTTP requests made against it once, through CaptureMock's HTTP proxy, and replaying them against the real service in every later run, comparing its responses. Use when the program under test is a server rather than a command line; when setting up server_protocol = http and record_for_client in capturemockrc; when writing the test rig that starts the service, records through the proxy (e.g. from Swagger UI) and replays with capturemock.replay_for_server; when reading, hand-writing or editing httpmocks files to make new tests. The general CaptureMock workflow is in texttest-setup-capturemock; a database behind the service is in texttest-dbtext; several services calling each other are in texttest-microservices.
 ---
 
 # Test an HTTP service by recording and replaying requests
@@ -305,8 +305,9 @@ the database dump sees its write.)
 
 Not yet covered by these skills. Find out what happens before relying on one:
 - The other direction: a program that is an HTTP *client* of some other service, with CaptureMock's
-  HTTP proxy standing in for that service (no `record_for_client`). For a Python client, intercept
-  the library instead (texttest-mock-python).
+  HTTP proxy standing in for that service. For a Python client, intercept the library instead
+  (texttest-mock-python). Where the other service is part of the same system, texttest-microservices
+  puts a proxy on each connection and can replay either side.
 - `file_edits` with HTTP mode, and CaptureMock's other server protocols (`classic`, XML-RPC, AMQP,
   FTP, binary TCP).
 - The rc settings `check_repeated_calls`, `assume_all_can_modify` and `[default_http_headers]`.

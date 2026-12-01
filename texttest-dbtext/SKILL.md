@@ -1,6 +1,6 @@
 ---
 name: texttest-dbtext
-description: Test a program that uses a database (MongoDB especially) with TextTest and dbtext - each test starts a private, throwaway database loaded from JSON files checked in with the tests, and afterwards writes what changed (db_<name>_created / _updated / _deleted files) for TextTest to compare. Use when a program under TextTest reads or writes MongoDB, when setting up dbtext_database_path and a test rig that starts the database, when writing or sharing starting data, when making a new starting state with a "database setup run", when reading db_*_updated results. For HTTP services driven by recorded requests see texttest-mock-http; for the general rig and files see texttest-commandline and texttest-design.
+description: Test a program that uses a database (MongoDB, or MySQL/MariaDB) with TextTest and dbtext - each test starts a private, throwaway database loaded from JSON files checked in with the tests, and afterwards writes what changed (db_<name>_created / _updated / _deleted files) for TextTest to compare. Use when a program under TextTest reads or writes MongoDB or MySQL/MariaDB, when setting up dbtext_database_path and a test rig that starts the database, when writing or sharing starting data, when making a new starting state with a "database setup run", when reading db_*_updated results. For HTTP services driven by recorded requests see texttest-mock-http; for the general rig and files see texttest-commandline and texttest-design.
 ---
 
 # Test a program's database with dbtext
@@ -16,8 +16,9 @@ text files**, and **writes the changes as text** at the end. So:
 
 The database stays real: the program's own queries and driver run. Only its *contents* come from text.
 
-This skill is verified for MongoDB with `dbtext.LocalMongo_DBText`. dbtext also has classes for
-SQLite, MySQL, PostgreSQL and SQL Server (see "Known gaps").
+This skill is verified for MongoDB with `dbtext.LocalMongo_DBText`, and for MySQL/MariaDB with
+`dbtext.MySQL_DBText` (see "MySQL and MariaDB", which works differently). dbtext also has classes
+for SQLite, PostgreSQL and SQL Server (see "Known gaps").
 
 ## Worked example
 
@@ -227,6 +228,103 @@ Points to watch:
 - Hand-editing the JSON is fine for small changes; the setup run is for states that are tedious to
   type or that must be exactly what the program would write.
 
+## MySQL and MariaDB
+
+[texttest/newsletter-microservices](https://github.com/texttest/newsletter-microservices) has a
+working example: its `users` service (Python, SQLAlchemy with PyMySQL) keeps a `people` table in
+MySQL, and the rig in `texttest/fixture.py` (app name `news`) gives each test its own database. Most
+of the above applies (merge-copied data folder, `db_*` results, the setup run); what differs:
+
+**dbtext doesn't start a server.** Unlike `LocalMongo_DBText`, `MySQL_DBText` connects to a MySQL or
+MariaDB server that is **already running on `localhost`**, and creates a new *database* in it for
+each test. It connects through ODBC, whatever driver the program itself uses. So the machine needs:
+- the server installed and running (as a service), and a user that may create and drop databases
+  (see "user and password" below);
+- an empty database called **`master`**, which dbtext connects to first in order to create the
+  others: `create database master;` once, from the `mysql`/`mariadb` prompt;
+- an **ODBC driver** whose name starts with `MySQL` or `MariaDB` (the
+  [MySQL Connector/ODBC](https://dev.mysql.com/downloads/connector/odbc/) works with MariaDB too;
+  dbtext takes the highest-named one). Check with
+  `python -c "import pyodbc; print(pyodbc.drivers())"`, which should list e.g.
+  `MySQL ODBC ... Unicode Driver`. Otherwise it fails with
+  `RuntimeError: No suitable drivers found for MySQL, is it installed?`;
+- `dbtext` and `pyodbc` in the rig's venv.
+
+The rig can't install or configure these, so check them before the first run and tell the user
+what's missing.
+
+**User and password.** dbtext's connection string is fixed
+(`DRIVER={...};SERVER=localhost;USER=root;OPTION=3;DATABASE=...;`): user `root`, no password. That
+suits a developer machine where local `root` has none, as in the newsletter example. Otherwise,
+subclass it in the rig and add what your server needs, rather than changing the server:
+```python
+class TestMySQL(MySQL_DBText):
+    @classmethod
+    def make_connection_string_template(cls):
+        return super().make_connection_string_template() + "PWD=" + os.environ["TEST_MYSQL_PASSWORD"] + ";"
+```
+Use it in place of `MySQL_DBText`. Take the password from
+the environment, not the test files, and keep it out of anything the tests print.
+
+**Layout and config.** The table structure comes from a SQL file, the rows from JSON:
+```
+users/schema.sql                    # CREATE TABLE people (...): the service's own schema
+texttest/
+  config.news                       # dbtext_database_path:mysqldata/users
+  mysqldata/users/people.json       # one file per table, named after it: a JSON list of rows
+  AddUser/db_users_created.news
+```
+```json
+[
+  { "description": "On the origin of species", "name": "Charles Darwin", "title": "Dr." },
+  ...
+]
+```
+Changes are worked out by matching rows on the table's primary key (read from the database), so
+give every row its key.
+Tables are loaded in any order, and a row that fails a foreign key constraint is retried after the
+others, up to five rounds.
+
+**The rig**:
+```python
+dbname = "usersdb_" + str(os.getpid())        # unique per test, and see below
+testenv["USERS_DB_NAME"] = dbname             # the program builds its connection from this
+db = MySQL_DBText(dbname)
+db.create(sqlfile="<path>/users/schema.sql", tables_dir="mysqldata/users")
+try:
+    # ... start the program, drive it, stop it ...
+    db.dumpchanges(table_fn_pattern="db_users_{type}.news", tables_dir="mysqldata/users")
+    if "TEXTTEST_DB_SETUP" in os.environ:
+        db.write_data("mysqldata", json_format=True)
+finally:
+    db.drop()                                 # or the server fills up with test databases
+```
+- **Name the database `<folder>db_<something unique>`.** `write_data` (the setup run) writes the
+  tables into `mysqldata/<the part before "db_">`, so `usersdb_1234` writes `mysqldata/users/`, the
+  folder the data came from.
+- `create()` runs the SQL file and then loads every `*.json` in `tables_dir`. It sends the file as
+  **one query**, unless lines saying just `GO` split it into batches (comment lines starting `--` or
+  inside `/* */` are skipped). The example's schema is a single `CREATE TABLE`; with several
+  statements, put a `GO` line after each in case the ODBC connection runs only one statement per
+  query. Use the program's real schema file rather than a copy for the tests.
+- The program needs a way to be given the database name (here `USERS_DB_NAME`, read by
+  `users/src/database.py`); the server, user and port stay the program's defaults.
+- **`drop()` in `finally`.** A database left by a crashed run stays on the server; it does no harm
+  (each run has its own name) but clutters it. `SHOW DATABASES` lists them.
+- `dumpchanges` writes `db_users_created.news` and so on, with the changed tables by name, like the
+  MongoDB files:
+  ```
+  people: [
+    {
+      "description": null,
+      "name": "Geoff",
+      "title": null
+    }
+  ]
+  ```
+- `MySQL_DBText(..., ansi_sql_mode=True)` if the server runs in ANSI SQL mode; by default dbtext quotes
+  names with backticks.
+
 ## Running and approving
 
 Nothing special: run, read the `db_*` diffs with the rest, approve (see texttest-commandline).
@@ -253,8 +351,11 @@ The sandbox keeps the database files (`ttdb_<pid>/`) and the merged `mongodata` 
 ## Known gaps
 
 Not yet covered by these skills. Find out what happens before relying on one:
-- The SQL backends (`Sqlite3_DBText`, `MySQL_DBText`, `Postgres_DBText`, `MSSQL_DBText`): their data
-  formats, set-up and results.
+- The other SQL backends (`Sqlite3_DBText`, `Postgres_DBText`, `MSSQL_DBText`): their data
+  formats, set-up and results. They share `MySQL_DBText`'s base class, so expect them to be similar.
+- For MySQL: the older `.table` data format, a server that isn't on `localhost`, and `dbMapping`.
+  The password subclass above has been checked only to the point that the server receives the
+  password (a wrong one is refused with "Access denied ... using password: YES").
 - Several databases in one suite (several `[dbtext_database_path]` keys).
 - The `dbMapping` argument of `create()` (substituting values in the starting data).
 - Running the vending machine suite on macOS or Linux (it has a `config.machine.posix` for the venv

@@ -18,6 +18,7 @@ This skill covers what is the same whatever you intercept. Pick the skill for th
 | Another program it runs (`date`, `git`, `curl`, `ffmpeg`, a cloud CLI) | `[command line]` | `externalmocks.<app>` (and `file_edits/`) | **texttest-mock-commands** |
 | A Python module, function or class (`requests`, `smtplib`, your own API client) | `[python]` | `pythonmocks.<app>` | **texttest-mock-python** |
 | Nothing: the program *is* an HTTP service, and the test is the requests made to it | `server_protocol = http` | `httpmocks.<app>` | **texttest-mock-http** |
+| Other HTTP services, in a system of services that call each other | a CaptureMock proxy per connection, `server_protocol = http` | `<client>-<server>-mocks.<app>` | **texttest-microservices** |
 | A program whose behaviour you need to *simulate*, not replay (e.g. `ssh` to a machine that doesn't exist) | A hand-written fake on PATH, no CaptureMock | none | **texttest-mock-commands** |
 
 Before starting, CaptureMock must be installed where TextTest can import it (see the
@@ -223,4 +224,5 @@ on it:
 - CaptureMock's client-server modes for a program that is a *client* of another service (HTTP and
   other protocols), when it isn't written in Python. For a Python program, intercept the library or
   your own API client instead (texttest-mock-python). Testing an HTTP *service* by replaying requests
-  to it is covered in texttest-mock-http.
+  to it is covered in texttest-mock-http, and a system of services calling each other in
+  texttest-microservices.
