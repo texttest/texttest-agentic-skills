@@ -1,6 +1,6 @@
 ---
 name: texttest-mock-http
-description: Test a web service or HTTP API (in any language - ASP.NET, Java, Node, Python) with TextTest by recording HTTP requests made against it once, through CaptureMock's HTTP proxy, and replaying them against the real service in every later run, comparing its responses. Use when the program under test is a server rather than a command line; when setting up server_protocol = http and record_for_client in capturemockrc; when writing the test rig that starts the service, records through the proxy (e.g. from Swagger UI) and replays with capturemock.replay_for_server; when reading, hand-writing or editing httpmocks files to make new tests. The general CaptureMock workflow is in texttest-setup-capturemock; a database behind the service is in texttest-dbtext; several services calling each other are in texttest-microservices.
+description: Test a web service or HTTP API (in any language - ASP.NET, Java, Node, Python) with TextTest by recording HTTP requests made against it once, through CaptureMock's HTTP proxy, and replaying them against the real service in every later run, comparing its responses. Use when the program under test is a server rather than a command line; when setting up server_protocol = http and record_for_client in capturemockrc; when writing the test rig that starts the service, records through the proxy (e.g. from Swagger UI) and replays with capturemock.replay_for_server; when reading, hand-writing or editing httpmocks files to make new tests. The general CaptureMock workflow is in texttest-setup-capturemock; a database behind the service is in texttest-database; several services calling each other are in texttest-microservices.
 ---
 
 # Test an HTTP service by recording and replaying requests
@@ -83,7 +83,7 @@ port = find_available_port()                   # bind to port 0, read the port, 
 url = f"http://127.0.0.1:{port}"
 my_env = os.environ.copy()
 my_env["ASPNETCORE_URLS"] = url                # tell the service where to listen
-# ... plus the database connection, see texttest-dbtext
+# ... plus the database connection, see texttest-database
 
 record = capturemock.texttest_is_recording()
 if record:

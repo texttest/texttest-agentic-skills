@@ -1,5 +1,5 @@
 ---
-name: texttest-dbtext
+name: texttest-database
 description: Test a program that uses a database (MongoDB, MySQL/MariaDB, SQLite or SQL Server) with TextTest and dbtext - each test gets a private, throwaway database loaded from JSON files checked in with the tests, and afterwards writes the rows or documents that were created, updated or deleted, for TextTest to compare. Use when a program under TextTest reads or writes a database, when writing a test rig that creates the database and hands it to the program, when writing, sharing or overriding starting data, when making a new starting state (from a "database setup run" or an existing database), when reading created/updated/deleted results, or when running one suite against two database engines. For HTTP services driven by recorded requests see texttest-mock-http; for the general rig and files see texttest-commandline and texttest-design.
 ---
 

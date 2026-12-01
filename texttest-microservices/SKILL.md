@@ -1,6 +1,6 @@
 ---
 name: texttest-microservices
-description: Test a system of several HTTP services that call each other (microservices, in any language) with TextTest and CaptureMock - every test starts the whole system on free ports, with a CaptureMock proxy on each service-to-service connection that records the traffic between them, so each test shows what each service asked the others and what they answered. Any service can then be left out and replayed from those recordings, to test one service alone, faster, with failures pointing at the service that changed. Use when the program under test is several services rather than one; when writing the test rig that starts them in dependency order and wires them together through proxies; when choosing which services run for real; when reading <client>-<server>-mocks files; when tracing headers (OpenTelemetry traceparent, Jaeger uber-trace-id) make every recording differ; when a system so far tested only through its web GUI should get service-level tests. Testing a single HTTP service is texttest-mock-http; a service's database is texttest-dbtext; driving the web front end is texttest-webgui.
+description: Test a system of several HTTP services that call each other (microservices, in any language) with TextTest and CaptureMock - every test starts the whole system on free ports, with a CaptureMock proxy on each service-to-service connection that records the traffic between them, so each test shows what each service asked the others and what they answered. Any service can then be left out and replayed from those recordings, to test one service alone, faster, with failures pointing at the service that changed. Use when the program under test is several services rather than one; when writing the test rig that starts them in dependency order and wires them together through proxies; when choosing which services run for real; when reading <client>-<server>-mocks files; when tracing headers (OpenTelemetry traceparent, Jaeger uber-trace-id) make every recording differ; when a system so far tested only through its web GUI should get service-level tests. Testing a single HTTP service is texttest-mock-http; a service's database is texttest-database; driving the web front end is texttest-webgui.
 ---
 
 # Test a microservices system by recording the traffic between services
@@ -104,7 +104,7 @@ testenv["DYNAMIC_PORTS"] = "1"
 replayFile = os.getenv("TEXTTEST_CAPTUREMOCK_REPLAY")       # the public recording, when replaying
 replayDir = os.path.dirname(replayFile) if replayFile else None
 for service, source, dependencies, schema in services_to_run:   # dependencies first
-    if schema:                                   # a private database, see texttest-dbtext
+    if schema:                                   # a private database, see texttest-database
         dbname = service + "db_" + str(os.getpid())
         testenv[service.upper() + "_DB_NAME"] = dbname
         db = MySQL_DBText(dbname)
