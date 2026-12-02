@@ -1,7 +1,7 @@
 # TextTest with Python programs
 
 Part of the **texttest-commandline** skill: read its SKILL.md first. Worked example:
-[texttest/tutorial_part1](https://github.com/texttest/tutorial_part1/tree/with_tests) (`with_tests`
+[texttest/tutorial_part1_python](https://github.com/texttest/tutorial_part1_python/tree/with_tests) (`with_tests`
 branch), where every program is a Python script.
 
 ## Starting the program
@@ -44,7 +44,7 @@ build system), this isn't needed.
 ## Test rigs
 
 A rig is a Python script that imports the code under test. From the tutorial's
-[`supermarket_receipt/test/test_rig.py`](https://github.com/texttest/tutorial_part1/tree/with_tests/supermarket_receipt):
+[`supermarket_receipt/test/test_rig.py`](https://github.com/texttest/tutorial_part1_python/tree/with_tests/supermarket_receipt):
 ```python
 def main(args):
     catalog = read_catalog(Path("catalog.csv"))       # each reader returns "empty" if the file is missing

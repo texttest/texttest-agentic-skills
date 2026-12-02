@@ -22,26 +22,29 @@ another machine. **Read the file for the program's language too:**
 
 | Language | Read | Worked example |
 |---|---|---|
-| Python | [python.md](python.md) | tutorial_part1 |
+| Python | [python.md](python.md) | tutorial_part1_python |
 | Java (Gradle) | [java.md](java.md) | tutorial_part1_java |
+| C# / .NET (`dotnet` CLI) | [csharp.md](csharp.md) | tutorial_part1_csharp |
 
-Other languages (C#, C++, ...) have no file yet: see "Known gaps".
+Other languages (C++, ...) have no file yet: see "Known gaps".
 
 ## Worked examples
 
 Several examples below come from the TextTest tutorial,
-[texttest/tutorial_part1](https://github.com/texttest/tutorial_part1/tree/with_tests) (the `with_tests` branch has the finished tests; `main` has the
+[texttest/tutorial_part1_python](https://github.com/texttest/tutorial_part1_python/tree/with_tests) (the `with_tests` branch has the finished tests; `main` has the
 starting code). Its programs are in Python; the same exercises in Java, built with Gradle, are in
-[texttest/tutorial_part1_java](https://github.com/texttest/tutorial_part1_java/tree/with_tests), with
+[texttest/tutorial_part1_java](https://github.com/texttest/tutorial_part1_java/tree/with_tests), and
+in C#, built with the `dotnet` CLI, in
+[texttest/tutorial_part1_csharp](https://github.com/texttest/tutorial_part1_csharp/tree/with_tests), with
 the same tests and (nearly) the same approved results. Comparing the two suites shows which parts
 of a suite depend on the language: only the `executable` and `interpreter` lines of `config.<app>`,
 and where the suite sits.
 Read them when you want a complete, working suite to copy from:
-- [`supermarket_receipt`](https://github.com/texttest/tutorial_part1/tree/with_tests/supermarket_receipt): a test rig for library code, shared `catalog.csv` with per-test
+- [`supermarket_receipt`](https://github.com/texttest/tutorial_part1_python/tree/with_tests/supermarket_receipt): a test rig for library code, shared `catalog.csv` with per-test
   `cart.csv` / `offers.csv`.
-- [`search_replace`](https://github.com/texttest/tutorial_part1/tree/with_tests/search_replace): options and stdin, collating an edited text file (`edited_fish`), filtering
+- [`search_replace`](https://github.com/texttest/tutorial_part1_python/tree/with_tests/search_replace): options and stdin, collating an edited text file (`edited_fish`), filtering
   dates and sandbox paths.
-- [`log_dump`](https://github.com/texttest/tutorial_part1/tree/with_tests/log_dump): redirecting a home-folder path with `LOG_LOCATION`, and a printer
+- [`log_dump`](https://github.com/texttest/tutorial_part1_python/tree/with_tests/log_dump): redirecting a home-folder path with `LOG_LOCATION`, and a printer
   (`read_dump.py`) for a `.tar.gz` archive.
 
 The mocking tutorial, [texttest/tutorial_mocking_dependencies](https://github.com/texttest/tutorial_mocking_dependencies/tree/with_tests),
@@ -90,7 +93,8 @@ Other layouts work just as well; match what the project already has:
   `tests/` folder. Fine for a single small tool.
 - **Tests beside the source:** e.g. `src/` and `test/`, with the suite in `test/`.
 - **Where the language's build tool expects tests:** e.g. `src/test/texttest/` in a Gradle or Maven
-  project, next to `src/test/java/` (see [java.md](java.md)).
+  project, next to `src/test/java/` (see [java.md](java.md)), or `test/texttest/` beside the
+  `src/<Project>` folders of a .NET solution (see [csharp.md](csharp.md)).
 
 Wherever it is, start TextTest with `-d <that folder>`, and build every path in the config from
 `${TEXTTEST_ROOT}` (below).
@@ -170,7 +174,8 @@ For a compiled language, TextTest runs whatever build output is there; it never 
 - **Build before every run.** A stale build makes tests pass or fail for code that isn't the code
   you're looking at. A missing one fails every test with the runtime's own error on stderr and a new
   exit code (Java: `Error: Could not find or load main class ...`, exit 1); read that as "not
-  built", not as a behaviour change, and don't approve it.
+  built", not as a behaviour change, and don't approve it. (An absolute `executable` path that
+  doesn't exist, such as a .NET `.dll`, rejects the application instead, so no tests run.)
 - **Point the config at the build tool's output** (Gradle's `build/...`, CMake's build folder,
   `bin/Release/...`), the same path in every clone, not an IDE's private output folder.
 - **Give the project one command that builds, then runs the tests** (see "One command to build and
@@ -183,7 +188,7 @@ For a compiled language, TextTest runs whatever build output is there; it never 
 When the code to test isn't a command-line program (a library, a class with no `main`), write a
 small **test rig**: a program in the same language that reads the test's data files from its
 working folder (the sandbox), calls the code, and prints the result with a printer. TextTest runs
-the rig as its `executable`. In the [`supermarket_receipt`](https://github.com/texttest/tutorial_part1/tree/with_tests/supermarket_receipt)
+the rig as its `executable`. In the [`supermarket_receipt`](https://github.com/texttest/tutorial_part1_python/tree/with_tests/supermarket_receipt)
 example the rig reads `catalog.csv`, `offers.csv` and `cart.csv` if they exist, checks out the cart,
 and prints the receipt.
 - Keep the rig with the project's test code (`test/`, `src/test/<language>/`), not in the shipped
@@ -210,7 +215,7 @@ expect, and decide whether to check them (collate) or not.
 **Keep the program away from the real machine.** A program that reads from or writes to the user's
 home folder, a fixed system path, a real service or the clock makes tests that depend on whoever runs
 them. Look for a setting that redirects it (an environment variable, an option, a config file) and
-point it into the sandbox. Example ([`log_dump`](https://github.com/texttest/tutorial_part1/tree/with_tests/log_dump)): a log collector that reads `~/logs/app*/errors.log`
+point it into the sandbox. Example ([`log_dump`](https://github.com/texttest/tutorial_part1_python/tree/with_tests/log_dump)): a log collector that reads `~/logs/app*/errors.log`
 unless `LOG_LOCATION` is set got `LOG_LOCATION:logs` in `environment.<app>` (relative: the program's
 working folder is the sandbox) and a checked-in `logs/` folder with `copy_test_path:logs`. If there's
 no such setting, adding one is a small change to the program that makes it testable: ask the user
@@ -222,7 +227,7 @@ first.
   symlinks it on UNIX). The value can contain spaces.
 - **Where TextTest looks for it:** the test's folder first, then each parent suite up to the root, then
   the `extra_search_directory` folders. So shared data goes in one place (e.g. `tests/data/`), and a
-  test or suite overrides it by having its own copy with the same name. A typical pattern ([`supermarket_receipt`](https://github.com/texttest/tutorial_part1/tree/with_tests/supermarket_receipt)): a test
+  test or suite overrides it by having its own copy with the same name. A typical pattern ([`supermarket_receipt`](https://github.com/texttest/tutorial_part1_python/tree/with_tests/supermarket_receipt)): a test
   rig reads `catalog.csv`, `offers.csv` and `cart.csv`; the root suite holds the shared
   `catalog.csv`, and each test folder holds only the `cart.csv` / `offers.csv` that make it a
   different scenario. A test with no `cart.csv` anywhere tested the empty cart.
@@ -245,7 +250,7 @@ real paths and times. That's expected, not a failure to filter.
 Common filters:
 - `{INTERNAL writedir}`: the sandbox path. Put this filter first.
 - `\\{REPLACE /}`: Windows path separators. Results approved on Windows then also match on macOS and
-  Linux. For example ([`search_replace`](https://github.com/texttest/tutorial_part1/tree/with_tests/search_replace)), `stdout:{INTERNAL writedir}{REPLACE <sandbox>}` alone turned a Windows-approved
+  Linux. For example ([`search_replace`](https://github.com/texttest/tutorial_part1_python/tree/with_tests/search_replace)), `stdout:{INTERNAL writedir}{REPLACE <sandbox>}` alone turned a Windows-approved
   `Replacing in C:\Users\...\SearchInOneFile\fish.txt` into `<sandbox>\fish.txt`, which failed
   against `<sandbox>/fish.txt` on macOS; adding this line fixed it. Anything after
   `{INTERNAL writedir}` in the same filter is ignored, so it can't swallow the separator itself.
@@ -358,7 +363,7 @@ Give the project one command that works on every platform, in a new or existing 
    tests ran, which TextTest reports as success; see texttest-running-tests).
 
 Use the project's own build tool where it has one, so the command is the one developers and CI
-already know: a `build_and_test.py` for Python, a Gradle task for Java (`./gradlew texttest`); see
+already know: a `build_and_test.py` for Python, a Gradle task for Java (`./gradlew texttest`), an MSBuild target for C# (`dotnet build -t:TextTest`); see
 the language's file. Build every path from the project's location, not the current folder, so it runs
 from anywhere. People still run `texttest` / `texttestc` directly to view and approve differences.
 
@@ -369,7 +374,7 @@ copies a file from the sandbox to a result file `<stem>.<app>`, and `[collate_sc
 text first. That's how you check a binary output (an archive, an image, a database, a video): a
 **printer** script prints it as text that a diff can show.
 
-**A text file needs no script**: a search-and-replace tool ([`search_replace`](https://github.com/texttest/tutorial_part1/tree/with_tests/search_replace)) edits `fish.txt` in place, so
+**A text file needs no script**: a search-and-replace tool ([`search_replace`](https://github.com/texttest/tutorial_part1_python/tree/with_tests/search_replace)) edits `fish.txt` in place, so
 
 ```
 copy_test_path:fish.txt
@@ -387,7 +392,7 @@ as copied gets no `edited_fish.<app>` at all; if a bug made that run edit the fi
 `edited_fish` result would fail the test. "Changed" means a new modification time, or a new checksum
 with `detect_file_changes_by_checksum:true` (for tools that edit a file but keep its time).
 
-**A binary file through a printer** ([`log_dump`](https://github.com/texttest/tutorial_part1/tree/with_tests/log_dump)): a tool that writes `logs.tar.gz`, with a small
+**A binary file through a printer** ([`log_dump`](https://github.com/texttest/tutorial_part1_python/tree/with_tests/log_dump)): a tool that writes `logs.tar.gz`, with a small
 `read_dump.py` that lists an archive's members:
 
 ```
@@ -486,9 +491,8 @@ MY_WORK_DIR:$TEXTTEST_SANDBOX/empty_work_dir
 
 ## Known gaps
 
-- **Languages without a file yet:** C# / .NET (`dotnet <dll>` or the app host as executable; `dotnet
-  build` output paths; culture-dependent number formatting, like Java's locale), C++ (a native binary
+- **Languages without a file yet:** C++ (a native binary
   from CMake or similar; Debug/Release folders differ between generators and platforms), and others.
   The generic sections above apply; check each language-specific point by trying it, and write a
-  file for the language like [python.md](python.md) and [java.md](java.md) once it has a worked
+  file for the language like [python.md](python.md), [java.md](java.md) and [csharp.md](csharp.md) once it has a worked
   example.

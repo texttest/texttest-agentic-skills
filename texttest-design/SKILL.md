@@ -16,13 +16,13 @@ is the reasoning behind them.
 ## Worked examples
 
 Several examples below come from the TextTest tutorial,
-[texttest/tutorial_part1](https://github.com/texttest/tutorial_part1/tree/with_tests) (the `with_tests` branch has the finished tests; `main` has the
+[texttest/tutorial_part1_python](https://github.com/texttest/tutorial_part1_python/tree/with_tests) (the `with_tests` branch has the finished tests; `main` has the
 starting code). Read them when you want a complete, working suite to copy from:
-- [`supermarket_receipt`](https://github.com/texttest/tutorial_part1/tree/with_tests/supermarket_receipt): a test rig for library code, shared `catalog.csv` with per-test
+- [`supermarket_receipt`](https://github.com/texttest/tutorial_part1_python/tree/with_tests/supermarket_receipt): a test rig for library code, shared `catalog.csv` with per-test
   `cart.csv` / `offers.csv`.
-- [`search_replace`](https://github.com/texttest/tutorial_part1/tree/with_tests/search_replace): options and stdin, collating an edited text file (`edited_fish`), filtering
+- [`search_replace`](https://github.com/texttest/tutorial_part1_python/tree/with_tests/search_replace): options and stdin, collating an edited text file (`edited_fish`), filtering
   dates and sandbox paths.
-- [`log_dump`](https://github.com/texttest/tutorial_part1/tree/with_tests/log_dump): redirecting a home-folder path with `LOG_LOCATION`, and a printer
+- [`log_dump`](https://github.com/texttest/tutorial_part1_python/tree/with_tests/log_dump): redirecting a home-folder path with `LOG_LOCATION`, and a printer
   (`read_dump.py`) for a `.tar.gz` archive.
 
 ## One test is one act
@@ -54,7 +54,7 @@ starting code). Read them when you want a complete, working suite to copy from:
 
 - **Share what's common, override what makes the scenario.** Put default data in the root suite
   folder and give each test only the files that differ. Each test folder then shows at a glance what
-  its scenario is (e.g. the [supermarket test rig](https://github.com/texttest/tutorial_part1/tree/with_tests/supermarket_receipt): a shared product catalogue at the root, and
+  its scenario is (e.g. the [supermarket test rig](https://github.com/texttest/tutorial_part1_python/tree/with_tests/supermarket_receipt): a shared product catalogue at the root, and
   in each test only the cart and special offers it needs).
 - **Keep data small and readable.** A reviewer should be able to check the approved output against
   the input by hand. A 7x16 grid is a good "large" case; 10,000 lines isn't.
@@ -107,7 +107,7 @@ system (a pricing engine, a parser, a rules module). Write a small **test rig**:
 3. prints the outcome with a **printer for the domain object**, e.g. a receipt with each line, each
    discount and the total, laid out for a person to read.
 
-For example, the [supermarket receipt](https://github.com/texttest/tutorial_part1/tree/with_tests/supermarket_receipt) exercise: `test_rig.py` reads `catalog.csv`, `offers.csv` and `cart.csv`,
+For example, the [supermarket receipt](https://github.com/texttest/tutorial_part1_python/tree/with_tests/supermarket_receipt) exercise: `test_rig.py` reads `catalog.csv`, `offers.csv` and `cart.csv`,
 asks the real `Teller` to check out, and prints the receipt. Each test is just the CSV files that
 differ, and the approved `stdout` is a receipt anyone can check with a calculator. Adding a test
 needs no code at all.
