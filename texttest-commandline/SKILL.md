@@ -25,8 +25,9 @@ another machine. **Read the file for the program's language too:**
 | Python | [python.md](python.md) | tutorial_part1_python |
 | Java (Gradle) | [java.md](java.md) | tutorial_part1_java |
 | C# / .NET (`dotnet` CLI) | [csharp.md](csharp.md) | tutorial_part1_csharp |
+| C++ (CMake) | [cpp.md](cpp.md) | tutorial_part1_cpp |
 
-Other languages (C++, ...) have no file yet: see "Known gaps".
+Other languages have no file yet: see "Known gaps".
 
 ## Worked examples
 
@@ -35,8 +36,10 @@ Several examples below come from the TextTest tutorial,
 starting code). Its programs are in Python; the same exercises in Java, built with Gradle, are in
 [texttest/tutorial_part1_java](https://github.com/texttest/tutorial_part1_java/tree/with_tests), and
 in C#, built with the `dotnet` CLI, in
-[texttest/tutorial_part1_csharp](https://github.com/texttest/tutorial_part1_csharp/tree/with_tests), with
-the same tests and (nearly) the same approved results. Comparing the two suites shows which parts
+[texttest/tutorial_part1_csharp](https://github.com/texttest/tutorial_part1_csharp/tree/with_tests),
+and in C++, built with CMake, in
+[texttest/tutorial_part1_cpp](https://github.com/texttest/tutorial_part1_cpp/tree/with_tests), with
+the same tests and (nearly) the same approved results. Comparing the suites shows which parts
 of a suite depend on the language: only the `executable` and `interpreter` lines of `config.<app>`,
 and where the suite sits.
 Read them when you want a complete, working suite to copy from:
@@ -93,8 +96,9 @@ Other layouts work just as well; match what the project already has:
   `tests/` folder. Fine for a single small tool.
 - **Tests beside the source:** e.g. `src/` and `test/`, with the suite in `test/`.
 - **Where the language's build tool expects tests:** e.g. `src/test/texttest/` in a Gradle or Maven
-  project, next to `src/test/java/` (see [java.md](java.md)), or `test/texttest/` beside the
-  `src/<Project>` folders of a .NET solution (see [csharp.md](csharp.md)).
+  project, next to `src/test/java/` (see [java.md](java.md)), `test/texttest/` beside the
+  `src/<Project>` folders of a .NET solution (see [csharp.md](csharp.md)), or beside `src/` in a
+  CMake project (see [cpp.md](cpp.md)).
 
 Wherever it is, start TextTest with `-d <that folder>`, and build every path in the config from
 `${TEXTTEST_ROOT}` (below).
@@ -363,7 +367,7 @@ Give the project one command that works on every platform, in a new or existing 
    tests ran, which TextTest reports as success; see texttest-running-tests).
 
 Use the project's own build tool where it has one, so the command is the one developers and CI
-already know: a `build_and_test.py` for Python, a Gradle task for Java (`./gradlew texttest`), an MSBuild target for C# (`dotnet build -t:TextTest`); see
+already know: a `build_and_test.py` for Python, a Gradle task for Java (`./gradlew texttest`), an MSBuild target for C# (`dotnet build -t:TextTest`), a CTest test for C++ (`cmake --build` then `ctest`); see
 the language's file. Build every path from the project's location, not the current folder, so it runs
 from anywhere. People still run `texttest` / `texttestc` directly to view and approve differences.
 
@@ -491,8 +495,7 @@ MY_WORK_DIR:$TEXTTEST_SANDBOX/empty_work_dir
 
 ## Known gaps
 
-- **Languages without a file yet:** C++ (a native binary
-  from CMake or similar; Debug/Release folders differ between generators and platforms), and others.
-  The generic sections above apply; check each language-specific point by trying it, and write a
-  file for the language like [python.md](python.md), [java.md](java.md) and [csharp.md](csharp.md) once it has a worked
-  example.
+- **Languages without a file yet** (Go, Rust, Ruby, JavaScript, ...): the generic sections above
+  apply; check each language-specific point by trying it, and write a file for the language like
+  [python.md](python.md), [java.md](java.md), [csharp.md](csharp.md) and [cpp.md](cpp.md) once it
+  has a worked example.
