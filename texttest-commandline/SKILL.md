@@ -1,6 +1,6 @@
 ---
 name: texttest-commandline
-description: Set up and write automated approval tests with TextTest (texttest.org), which runs a command line program and compares its outputs against approved versions. Use when a project (Python especially, but the mechanics apply to any language) contains command-line scripts or has config.<app> / testsuite.<app> / options.<app> / stdin.<app> files, or the user wants system-level "approval" or "golden master" tests of command-line tools, or of library code driven through a small test-rig script, instead of unit tests. For how to design the tests and printers, and keep them passing on several platforms, see texttest-design.
+description: Set up and write automated approval tests with TextTest (texttest.org), which runs a command line program and compares its outputs against approved versions. Use when a project, in any language contains command-line programs or has config.<app> / testsuite.<app> / options.<app> / stdin.<app> files, or the user wants system-level "approval" or "golden master" tests of command-line tools, or of library code driven through a small test-rig program, instead of unit tests. For how to design the tests and printers, and keep them passing on several platforms, see texttest-design.
 ---
 
 # Testing with TextTest
@@ -14,11 +14,29 @@ output after reading it carefully.
 This skill is the mechanics: files, config, commands. What a test should be, how to write printers, and
 how to keep results passing on other platforms and tool versions are in **texttest-design**.
 
+TextTest doesn't care what language the program is written in: it starts a process and reads what
+comes out. This file has what is the same for every language. What differs is how the program is
+started (`executable` and `interpreter`), how it's built, where the tests sit in the project, how a
+test rig gets at the code, and a few things the language's runtime prints or does differently on
+another machine. **Read the file for the program's language too:**
+
+| Language | Read | Worked example |
+|---|---|---|
+| Python | [python.md](python.md) | tutorial_part1 |
+| Java (Gradle) | [java.md](java.md) | tutorial_part1_java |
+
+Other languages (C#, C++, ...) have no file yet: see "Known gaps".
+
 ## Worked examples
 
 Several examples below come from the TextTest tutorial,
 [texttest/tutorial_part1](https://github.com/texttest/tutorial_part1/tree/with_tests) (the `with_tests` branch has the finished tests; `main` has the
-starting code). Read them when you want a complete, working suite to copy from:
+starting code). Its programs are in Python; the same exercises in Java, built with Gradle, are in
+[texttest/tutorial_part1_java](https://github.com/texttest/tutorial_part1_java/tree/with_tests), with
+the same tests and (nearly) the same approved results. Comparing the two suites shows which parts
+of a suite depend on the language: only the `executable` and `interpreter` lines of `config.<app>`,
+and where the suite sits.
+Read them when you want a complete, working suite to copy from:
 - [`supermarket_receipt`](https://github.com/texttest/tutorial_part1/tree/with_tests/supermarket_receipt): a test rig for library code, shared `catalog.csv` with per-test
   `cart.csv` / `offers.csv`.
 - [`search_replace`](https://github.com/texttest/tutorial_part1/tree/with_tests/search_replace): options and stdin, collating an edited text file (`edited_fish`), filtering
@@ -70,8 +88,12 @@ Folder names become test names. Tests are only run if they're listed in their pa
 Other layouts work just as well; match what the project already has:
 - **Flat:** `config.<app>`, `testsuite.<app>` and the test folders sit next to the program, with no
   `tests/` folder. Fine for a single small tool.
-- **Tests beside the source:** e.g. `src/` and `test/`, with the suite in `test/` and the program's
-  modules found through `environment.<app>` (`PYTHONPATH:${TEXTTEST_ROOT}/../src`).
+- **Tests beside the source:** e.g. `src/` and `test/`, with the suite in `test/`.
+- **Where the language's build tool expects tests:** e.g. `src/test/texttest/` in a Gradle or Maven
+  project, next to `src/test/java/` (see [java.md](java.md)).
+
+Wherever it is, start TextTest with `-d <that folder>`, and build every path in the config from
+`${TEXTTEST_ROOT}` (below).
 
 **Making a test by hand**: create the folder, add its name to `testsuite.<app>`, and add
 whichever input files it needs (`options`, `stdin`, data). A test with no input files at all is
@@ -86,8 +108,8 @@ starting with `#` are comments.
 full_name:My project tools
 filename_convention_scheme:standard          # stdout.<app>/stderr.<app> names, not output/errors
 
-interpreter:uv run --quiet --project ${TEXTTEST_ROOT}/..
-executable:${TEXTTEST_ROOT}/../src/mypkg/cli.py
+executable:${TEXTTEST_ROOT}/../src/mypkg/cli.py   # how to start the program: see below
+interpreter:...                              # and the file for its language
 
 copy_test_path:Sample input folder           # copied into each sandbox, if TextTest finds it
 
@@ -110,20 +132,67 @@ stdout:\d{4}-\d\d-\d\d \d\d:\d\d{REPLACE <timestamp>}
   suite in `test/` with `executable:${TEXTTEST_HOME}/test/test_rig.py` worked with `-d .` from the
   parent folder but was rejected with `-d test` ("executable program .../test/test/test_rig.py does
   not exist"). `${TEXTTEST_ROOT}/test_rig.py` worked both ways.
-- **The executable** must be an existing file path. The interpreter runs it, with the test's options
-  added after it.
-- **`interpreter` is optional for common script types.** With no `interpreter` set, TextTest picks one
-  from the executable's extension: `.py` runs with `python` (`py -3` on Windows), `.rb` with `ruby`,
-  `.jar` with `java -jar` (`.py` scripts don't need the executable bit). Leaving it unset is the most portable choice
-  for a plain script: `interpreter:python` fails on a machine where only `python3` is on PATH, and on
-  Windows `py -3` is the launcher that's reliably there. Set it when the program needs a project
-  environment, as below.
-- **For Python projects with dependencies,** running a module that ends in `if __name__ ==
-  "__main__": main()` through `uv run --project` works the same on Windows, macOS and Linux. It
-  doesn't depend on `.venv/Scripts` vs `.venv/bin`, and the virtual environment doesn't need
-  activating.
 - **Exit codes** are recorded in `exitcode.<app>` automatically, so a changed exit code fails the test.
   The file is only written when the code isn't 0; no `exitcode.<app>` means exit 0.
+
+## Starting the program: `executable` and `interpreter`
+
+TextTest runs `<interpreter words> <executable> <the test's options>`, with the sandbox as the working
+folder. So for any language, decide what goes in each:
+
+| The program is | `executable` | `interpreter` |
+|---|---|---|
+| a native binary (C, C++, Go, Rust, a .NET app host) | the built binary's path | none |
+| a script (Python, Ruby, shell, Node) | the script's path | the language's runner, often optional |
+| a JVM program | its main class name, or a `.jar` | `java` and its classpath |
+| started through a project tool (`uv run`, `dotnet`, `node`) | the script or built program | the tool with its arguments |
+
+How TextTest treats them (from the 4.5 source, `checkExecutableExists` and `getInterpreter`):
+- **An absolute `executable` path must exist**, or the application is rejected ("The executable
+  program '...' does not exist"). A relative one is checked too, except a `.jar`, a file copied in
+  as test data, or anything when the interpreter contains `java`: that is what lets a Java main
+  class name be the executable.
+- **An `interpreter` that is an absolute path must exist**; a bare command name (`python`, `java`,
+  `uv`) is looked up on PATH when the test runs.
+- **With no `interpreter`, TextTest picks one from the executable's extension:** `.py` runs with
+  `python` (`py -3` on Windows), `.rb` with `ruby`, `.jar` with `java -jar`. Anything else runs
+  directly, so on UNIX a script needs its executable bit and a `#!` line.
+- **The interpreter is a command line split into words**, and may carry its own arguments
+  (`java -cp ...`, `uv run --quiet --project ...`). It isn't run through a shell, so no `&&` or
+  redirections; anything like a `*` is passed to the interpreter as it is.
+
+Prefer whatever the project's own tools already produce and use, so the tests run the program the
+same way users and CI do.
+
+## Compiled programs: TextTest doesn't build
+
+For a compiled language, TextTest runs whatever build output is there; it never compiles. So:
+- **Build before every run.** A stale build makes tests pass or fail for code that isn't the code
+  you're looking at. A missing one fails every test with the runtime's own error on stderr and a new
+  exit code (Java: `Error: Could not find or load main class ...`, exit 1); read that as "not
+  built", not as a behaviour change, and don't approve it.
+- **Point the config at the build tool's output** (Gradle's `build/...`, CMake's build folder,
+  `bin/Release/...`), the same path in every clone, not an IDE's private output folder.
+- **Give the project one command that builds, then runs the tests** (see "One command to build and
+  test"). People still start the TextTest GUI themselves to view and approve, after building.
+- **Several build configurations** (Debug/Release, two compilers): a *version* per configuration,
+  with its own `executable` (see "Versions").
+
+## A test rig for library code
+
+When the code to test isn't a command-line program (a library, a class with no `main`), write a
+small **test rig**: a program in the same language that reads the test's data files from its
+working folder (the sandbox), calls the code, and prints the result with a printer. TextTest runs
+the rig as its `executable`. In the [`supermarket_receipt`](https://github.com/texttest/tutorial_part1/tree/with_tests/supermarket_receipt)
+example the rig reads `catalog.csv`, `offers.csv` and `cart.csv` if they exist, checks out the cart,
+and prints the receipt.
+- Keep the rig with the project's test code (`test/`, `src/test/<language>/`), not in the shipped
+  program, and build it with the tests.
+- Treat a missing data file as "none" (an empty cart), so a test needs only the files that make it
+  different.
+- The rig must see the code under test: a module search path, a classpath, a project reference or a
+  linked library. How depends on the language; see its file.
+- Keep it small. The more logic it has, the more of the test is testing the rig.
 
 ## Giving the program its input
 
@@ -277,20 +346,21 @@ Quirks:
   may also load the suite's `config.<app>` as a separate application and print "Rejected Application ...
   does not exist".
 
-## One script to build and test
+## One command to build and test
 
-Give the project a script that works on every platform, in a new or existing clone, e.g.
-`build_and_test.py` at the repo root using only Python's standard library, so it works in a
-fresh clone even with TextTest not installed:
-1. check the tools the tests need are on PATH (`uv`, and e.g. `ffmpeg`), with a clear message if not;
-2. `uv sync` (creates `.venv` in a new clone, installs dev dependencies such as CaptureMock);
-3. run `texttestc -d <repo>/tests -a <app> -con` plus any arguments it was given, with
-   `stdin=subprocess.DEVNULL`, using `shutil.which("texttestc")` or else the `uvx` command above;
-4. exit with TextTest's exit code, except exit non-zero if the output says "Rejected Application"
-   (no tests ran, which TextTest reports as success; see texttest-running-tests).
+Give the project one command that works on every platform, in a new or existing clone, and does:
+1. check the tools the tests need are on PATH (TextTest, and e.g. `ffmpeg`), with a clear message if
+   not;
+2. build the program and any test rig, and install dependencies (in a new clone too);
+3. run `texttestc -d <the suite folder> -a <app> -con` plus any arguments it was given, **with stdin
+   empty**: otherwise the console asks "Approve?" for every failed test and waits;
+4. fail (exit non-zero) when TextTest does, and also when the output says "Rejected Application" (no
+   tests ran, which TextTest reports as success; see texttest-running-tests).
 
-Build every path from the script's own location (`Path(__file__).resolve().parent`), so it runs from
-any folder. People still run `texttestc` directly to view and approve differences.
+Use the project's own build tool where it has one, so the command is the one developers and CI
+already know: a `build_and_test.py` for Python, a Gradle task for Java (`./gradlew texttest`); see
+the language's file. Build every path from the project's location, not the current folder, so it runs
+from anywhere. People still run `texttest` / `texttestc` directly to view and approve differences.
 
 ## Checking files the program writes
 
@@ -333,13 +403,20 @@ dump:python ${TEXTTEST_ROOT}/read_dump.py
 Check whether the project already has such a script (a debug dump, an `inspect` command, a report
 mode) before writing one.
 
+**The printer needn't be in the program's language.** It's a separate command, so write it in
+whatever reads the format most easily and is sure to be installed where the tests run: often Python,
+even for a Java or C++ program, or the project's own language when it already has the code that
+reads its output. Write the interpreter into the command (`python ...`, `java -cp ... `): the
+`interpreter` setting doesn't apply to collate scripts, and the guess from the file's extension is
+only made on Windows (from the 4.5 source, `runCollationScript`).
+
 When several suites share a printer, the collate script belongs in the root `config.<app>`, keyed by
 a stem. Each test then names only the file it produces:
 
 ```
 # tests/config.<app>
 [collate_script]
-dump:uv run --quiet --project ${TEXTTEST_ROOT}/.. python ${TEXTTEST_ROOT}/read_dump.py
+dump:python ${TEXTTEST_ROOT}/read_dump.py
 
 # the test's config.<app>
 [collate_file]
@@ -406,3 +483,12 @@ instead, in the test's `environment.<app>`:
 ```
 MY_WORK_DIR:$TEXTTEST_SANDBOX/empty_work_dir
 ```
+
+## Known gaps
+
+- **Languages without a file yet:** C# / .NET (`dotnet <dll>` or the app host as executable; `dotnet
+  build` output paths; culture-dependent number formatting, like Java's locale), C++ (a native binary
+  from CMake or similar; Debug/Release folders differ between generators and platforms), and others.
+  The generic sections above apply; check each language-specific point by trying it, and write a
+  file for the language like [python.md](python.md) and [java.md](java.md) once it has a worked
+  example.

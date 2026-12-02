@@ -7,7 +7,7 @@ Agentic skills for working with [TextTest](https://texttest.org) and related too
 | `texttest-install` | Installing TextTest and CaptureMock on Windows, macOS or Linux, and checking they work |
 | `texttest-running-tests` | Running existing tests as an agent: the right command without opening the GUI or hanging at a prompt, project scripts, selecting tests, reading results and diffs in the kept sandbox, sorting failures, approving within the user's policy, and what to report to the user |
 | `texttest-design` | Designing the tests: one act per test, scenarios and test data, test rigs for code without a command line, isolating from the machine, printers for binary output, filtering, reading a set of failures, known bugs, passing on several platforms |
-| `texttest-commandline` | The files, config and commands for testing command-line scripts (Python-focused, but mostly language-agnostic): options, stdin, environment, test data, filters, collating, running and approving |
+| `texttest-commandline` | The files, config and commands for testing command-line programs in any language: starting the program, building first, test rigs, options, stdin, environment, test data, filters, collating, running and approving. Shared concepts in `SKILL.md`, one file per language (Python, Java) |
 | `texttest-setup-capturemock` | Mocking a program's dependencies with CaptureMock: whether it's worth it, what to intercept, recording, approving and replaying, mixed mode, editing recordings to make new scenarios, versions |
 | `texttest-mock-commands` | Replacing external programs (git, curl, ffmpeg, ...): CaptureMock `[command line]` interception, `externalmocks`, files and folders the command changes, and hand-written fake programs on PATH |
 | `texttest-mock-python` | Replacing Python modules, functions and classes (requests, smtplib, an API client) with CaptureMock `[python]` interception, and reading `pythonmocks` |
@@ -24,6 +24,7 @@ The examples in the skills come from these public repositories:
 | Repository | Examples of | Where the tests are |
 |---|---|---|
 | [texttest/tutorial_part1](https://github.com/texttest/tutorial_part1) | The TextTest tutorial: many of the general examples | [`with_tests` branch](https://github.com/texttest/tutorial_part1/tree/with_tests) |
+| [texttest/tutorial_part1_java](https://github.com/texttest/tutorial_part1_java) | The same tutorial in Java, built with Gradle | [`with_tests` branch](https://github.com/texttest/tutorial_part1_java/tree/with_tests) |
 | [texttest/tutorial_mocking_dependencies](https://github.com/texttest/tutorial_mocking_dependencies) | Mocking with CaptureMock | [`with_tests` branch](https://github.com/texttest/tutorial_mocking_dependencies/tree/with_tests) |
 | [texttest/VendingMachineService](https://github.com/texttest/VendingMachineService) | HTTP services and databases | [`IntegrationTests/`](https://github.com/texttest/VendingMachineService/tree/main/IntegrationTests) |
 | [texttest/restful-booker](https://github.com/texttest/restful-booker) | HTTP services and databases | [`integration_tests/` on the `with_texttests` branch](https://github.com/texttest/restful-booker/tree/with_texttests/integration_tests) |
