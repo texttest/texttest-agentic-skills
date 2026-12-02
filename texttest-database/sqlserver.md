@@ -1,6 +1,6 @@
 # dbtext with Microsoft SQL Server
 
-Part of the **texttest-dbtext** skill: read its SKILL.md and [sql.md](sql.md) first. Verified with
+Part of the **texttest-database** skill: read its SKILL.md and [sql.md](sql.md) first. Verified with
 `dbtext.MSSQL_DBText` (dbtext 2.3.1) on Windows, using
 [texttest/tutorial_database](https://github.com/texttest/tutorial_database) (`with_tests` branch,
 run with `-v mssql`), whose rig works with SQL Server Express LocalDB or a SQL Server Express

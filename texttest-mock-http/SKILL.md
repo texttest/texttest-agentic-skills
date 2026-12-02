@@ -24,7 +24,7 @@ The general CaptureMock workflow (installing, `-rectraffic`, approving) is in
 [texttest/VendingMachineService](https://github.com/texttest/VendingMachineService): an ASP.NET Core
 Web API on MongoDB. `IntegrationTests/` (app name `machine`) has four tests, `GetCoins`,
 `InsertCoin`, `EmptyMachine` and `Display`, each one request recorded from Swagger UI. The database
-part is in **texttest-dbtext**.
+part is in **texttest-database**.
 
 [texttest/restful-booker](https://github.com/texttest/restful-booker/tree/with_texttests) (branch
 `with_texttests`, folder `integration_tests/`, app name `rb`): a Node/Express booking API on MongoDB,
@@ -246,7 +246,7 @@ httpmocks:"token":"[\d\w]+"{REPLACE "token": "atoken"}
 Match only the value, not the whole line, so the rest of the response is still checked. Prefer
 making the value stable at the source where you can (a fixed clock or id seed for the test run,
 texttest-design); a filter only hides it. Values the service stores in its database are a matter for
-texttest-dbtext, which already replaces generated ids in `db_*_created` files.
+texttest-database, which already replaces generated ids in `db_*_created` files.
 
 ## Authentication
 

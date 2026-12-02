@@ -1,6 +1,6 @@
 # dbtext with SQL databases
 
-Part of the **texttest-dbtext** skill: read its SKILL.md first. This file is what the SQL backends
+Part of the **texttest-database** skill: read its SKILL.md first. This file is what the SQL backends
 (`Sqlite3_DBText`, `MSSQL_DBText`, `MySQL_DBText`, and probably `Postgres_DBText`) have in common,
 since they share one base class, `DBText`. Then read the file for your database:
 [sqlite.md](sqlite.md), [sqlserver.md](sqlserver.md) or [mysql.md](mysql.md).

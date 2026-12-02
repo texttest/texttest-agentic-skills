@@ -1,6 +1,6 @@
 # dbtext with SQLite
 
-Part of the **texttest-dbtext** skill: read its SKILL.md and [sql.md](sql.md) first. Verified with
+Part of the **texttest-database** skill: read its SKILL.md and [sql.md](sql.md) first. Verified with
 `dbtext.Sqlite3_DBText` (dbtext 2.3.1) using
 [texttest/tutorial_database](https://github.com/texttest/tutorial_database) (`with_tests` branch),
 whose two exercises run on Windows, macOS and Linux.

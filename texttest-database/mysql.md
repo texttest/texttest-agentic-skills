@@ -1,6 +1,6 @@
 # dbtext with MySQL and MariaDB
 
-Part of the **texttest-dbtext** skill: read its SKILL.md and [sql.md](sql.md) first. Verified with
+Part of the **texttest-database** skill: read its SKILL.md and [sql.md](sql.md) first. Verified with
 `dbtext.MySQL_DBText` using
 [texttest/newsletter-microservices](https://github.com/texttest/newsletter-microservices): its `users`
 service (Python, SQLAlchemy with PyMySQL) keeps a `people` table in MySQL, and the rig in

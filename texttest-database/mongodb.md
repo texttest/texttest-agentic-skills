@@ -1,6 +1,6 @@
 # dbtext with MongoDB
 
-Part of the **texttest-dbtext** skill: read its SKILL.md first for the parts every database shares
+Part of the **texttest-database** skill: read its SKILL.md first for the parts every database shares
 (getting data into the sandbox, results, setup runs). Verified with `dbtext.LocalMongo_DBText`,
 using [texttest/VendingMachineService](https://github.com/texttest/VendingMachineService)
 (`IntegrationTests/`, app `machine`) and

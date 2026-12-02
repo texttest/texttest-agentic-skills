@@ -306,7 +306,7 @@ left out has no recording for it to replay, so its calls get no proxy (see above
 ## Services with databases
 
 A service with a database gets a private one per test from dbtext, set up and dumped by the rig as in
-**texttest-dbtext** (the example's `users` service uses MySQL/MariaDB, covered there). What matters
+**texttest-database** (the example's `users` service uses MySQL/MariaDB, covered there). What matters
 for several services:
 - **Only a service that runs gets a database.** Leaving `users` out and replaying it from recordings
   needs no database server at all, which is another reason partial runs are faster.
@@ -339,7 +339,7 @@ journey pins down what the whole system does, without changing any service. What
   and you go looking in each service's console.
 - **The tests share the running services and their databases.** A test that creates data (a name the
   `users` service hasn't seen is saved) passes the first time and differs after. Keep GUI tests to
-  data that's already there, or give the services a private database per test (texttest-dbtext),
+  data that's already there, or give the services a private database per test (texttest-database),
   which needs the rig to start them.
 - **Nothing runs without everything running.**
 
@@ -369,7 +369,7 @@ browser's traffic through proxies) haven't been done in an example yet: see "Kno
   with no `client-...-mocks`, or `-rectraffic 1`) and waiting for a request from the browser.
 - **A service never prints its "ready" line**: `wait_for_text` waits for it. Look at the service's
   `_log` file in the sandbox (`-keeptmp`) for the start-up error: often a missing package in the
-  venv, or the service's database server not running (texttest-dbtext).
+  venv, or the service's database server not running (texttest-database).
 - **Connection refused, or answers from the wrong place, in one connection only**: check `fixture.log`
   for the order the services started in and the URL each got. A service started before one it calls
   was given no address for it.
