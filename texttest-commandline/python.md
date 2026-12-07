@@ -11,9 +11,11 @@ with `python` (`py -3` on Windows); the script doesn't need its executable bit:
 ```
 executable:${TEXTTEST_ROOT}/minesweeper.py
 ```
-Leaving it unset is the most portable choice: `interpreter:python` (as in the tutorial's
-`hello_world` and `log_dump`) fails on a machine where only `python3` is on PATH, and on Windows
-`py -3` is the launcher that's reliably there.
+Leaving it unset helps on Windows, where `py -3` is the launcher that's reliably there. It doesn't
+help on macOS/Linux: the guess there is plain `python`, so it fails on a machine with only `python3`
+on PATH, exactly as `interpreter:python` (the tutorial's `hello_world` and `log_dump`) does. For a
+suite that must run everywhere, give a venv's interpreter, with the POSIX path in
+`config.<app>.posix` (SKILL.md, "Filtering output that changes between runs", on `home_operating_system`), or run through uv (below).
 
 **A project with dependencies: run it through uv.**
 ```

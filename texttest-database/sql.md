@@ -39,7 +39,10 @@ A table file is a JSON list of rows, column names as keys:
   (`"2022-08-06"`), so write them that way in the starting data too.
 
 The SQL file is read like this:
-- lines starting `--`, comments inside `/* */`, blank lines and `USE [...]` lines are skipped;
+- lines starting `--`, blank lines and any line *containing* `USE [` are skipped, and so are lines
+  from one starting `/*` to one ending `*/`. Keep `/* */` comments on lines of their own: a line
+  like `/* note */ CREATE TABLE ...` doesn't end in `*/`, so it and every line after it, up to one
+  that does, are skipped;
 - a line saying just `GO` (or `go`) ends a batch, and each batch is sent as **one query**. Without
   `GO` lines, the whole file is one query. SQLite runs it with `executescript`, so several statements
   are fine; SQL Server accepts several `CREATE TABLE`s in one batch (tutorial_database's
@@ -65,7 +68,8 @@ with SqliteTestDB(testdbname) as db:        # leaving the block drops the databa
     db.dumpchanges("{type}.json", exclude="sqlite_*")   # created.json, updated.json, deleted.json
 ```
 
-- **`create(sqlfile=None, tables_dir=None)`** creates the database, runs the SQL file, then loads every
+- **`create(sqlfile=None, encoding=None, tables_dir=None)`** (pass `tables_dir` by keyword: the
+  second positional argument is the SQL file's encoding) creates the database, runs the SQL file, then loads every
   `*.json` in `tables_dir`. A missing `tables_dir` isn't an error: the tables stay empty. A missing
   `sqlfile` is: `ValueError: file empty_db.sql not found`, usually a missing `copy_test_path`.
 - **`dumpchanges(table_fn_pattern, tables_dir=None, exclude="")`** compares every table with

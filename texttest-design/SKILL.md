@@ -213,7 +213,8 @@ Results approved on one platform will fail somewhere else at first. Sort each di
   just after the sandbox path, which `{INTERNAL writedir}` doesn't cover: a tutorial's sample
   solutions approved on Windows passed on macOS in every suite except the one that printed
   `<sandbox>\fish.txt`, until `\\{REPLACE /}` was added. `home_operating_system` doesn't do this for
-  you.
+  you; what it does is load `config.<app>.<os>` on the other OS (texttest-commandline, "Filtering output that changes between runs"),
+  which is the place for platform-specific settings such as interpreter paths.
 - **Tool version** (e.g. two ffmpeg versions printing different warnings and pixel values one or two
   levels apart): filter, or make the printer coarser. Note the versions the test data was made with.
 - **A real difference in behaviour:** that's a bug, or something to discuss with the user.
@@ -298,7 +299,9 @@ How it works (TextTest 4.5, `texttestlib/default/knownbugs`):
   `trigger_on_identical:1`, `internal_error:1` (report as "internal error", which does fail the run:
   use it for problems in the test environment, not the program), `execution_hosts` (only on some
   machines), and `rerun_count` (rerun the test that many times when it triggers, for flaky
-  failures).
+  failures). If it still triggers after the last rerun, the test is reported as an **internal
+  error**, unless `allow_all_reruns_fail:1` makes it a known bug instead. `rerun_only:1` uses the
+  entry only to trigger reruns, without reporting a known bug.
 - **Link to a bug tracker** instead of a description: `bug_system:` one of `github`, `jira`,
   `bugzilla`, `trac`, `azdevops`, plus `bug_id:`, and the tracker's address in the config entry
   `bug_system_location`. TextTest then shows the bug's title and status, and reports a bug that is

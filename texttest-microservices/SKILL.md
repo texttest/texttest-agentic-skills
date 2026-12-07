@@ -184,6 +184,7 @@ Points that matter:
 `config.news`, in the suite folder `texttest/` (TextTest finds it one level under `TEXTTEST_HOME`,
 which `start_texttest.bat` sets to the repository root):
 ```
+home_operating_system:nt
 executable:${TEXTTEST_HOME}/texttest/fixture.py
 interpreter:${TEXTTEST_HOME}/venv/Scripts/python.exe
 config_module:newsletter_config
@@ -198,7 +199,8 @@ regenerate:*mocks
 - `regenerate:*mocks` makes every `...-mocks` file both an input copied into the sandbox and a result
   that's compared and approved.
 - `discard_file:stdout`: the rig prints nothing worth checking; the service logs carry it.
-- `config.news.posix` overrides only `interpreter:${TEXTTEST_HOME}/venv/bin/python`.
+- `config.news.posix` overrides only `interpreter:${TEXTTEST_HOME}/venv/bin/python`. It's loaded
+  on macOS and Linux because of `home_operating_system:nt`; leave that line out and it never is.
 
 `capturemockrc.news`, as in texttest-mock-http, with more headers to ignore because Flask, CORS and
 tracing add them on the internal calls:

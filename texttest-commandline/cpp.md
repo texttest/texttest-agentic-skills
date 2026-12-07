@@ -68,8 +68,9 @@ executable:${TEXTTEST_ROOT}/../../../build/bin/credit_card_validator
 - **Windows needs `.exe` in the path.** TextTest checks an absolute `executable` with
   `os.path.isfile`, so `.../build/bin/hello_world` is reported missing there. The tutorial's configs
   say so in a comment and the README tells Windows users to add `.exe`. For a suite that must run on
-  both without editing, use a version for Windows (`config.<app>.win` with the `.exe` path, run with
-  `-v win`). Not tried on Windows.
+  both without editing, set `home_operating_system:posix` and put the `.exe` path in
+  `config.<app>.nt`: TextTest loads it automatically on Windows, no `-v` needed (SKILL.md,
+  "Filtering output that changes between runs"). Not tried on Windows.
 - **Not built yet** (or `build` deleted): no tests run at all, and the output says
   ```
   Rejected Application Hello World - The executable program '…/build/bin/hello_world' does not exist.

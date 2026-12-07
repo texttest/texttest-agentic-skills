@@ -142,9 +142,13 @@ Points that matter:
 - **Click what a user clicks.** BeeFriendly's flower checkboxes are hidden by CSS and the user clicks
   the label, so `select_flowers` clicks `label_<flower>`; clicking the hidden `<input>` fails with
   "element not interactable".
-- **Headless by default, visible when asked.** `USECASE_REPLAY_DELAY` is the variable TextTest sets
-  from the "Replay pause (sec)" option on the Running tab (`-delay` on the command line). The rig uses
-  it to show a maximised browser instead of a headless one, so a person can watch a failing test.
+- **Headless by default, visible when asked.** The rig shows a maximised browser instead of a
+  headless one when `USECASE_REPLAY_DELAY` is set, so a person can watch a failing test. TextTest
+  sets that variable from the "Replay pause (sec)" option (`-delay` on the command line) **only for
+  tests that have a `usecase.<app>` file**, and BeeFriendly's tests have `use_case.py` instead, so
+  `-delay` alone does nothing there. Set the variable yourself for one run (`USECASE_REPLAY_DELAY=1
+  texttestc ...`), or give the tests an empty `usecase.<app>` file if `-delay` should work. (From
+  `default/sandbox.py`; not tried.)
   (BeeFriendly's rig doesn't pause between steps; uitext's helpers, below, sleep that long before
   each action.)
 - **Chrome and its driver** come from Selenium Manager: the first run downloads a matching Chrome for
@@ -156,6 +160,7 @@ The rig writes `<name>_page.html`; the config collates each one through html2asc
 
 ```
 # config.bee
+home_operating_system:nt
 executable:${TEXTTEST_HOME}/texttest/fixture.py
 interpreter:${TEXTTEST_HOME}/venv/Scripts/python.exe
 copy_test_path:use_case.py
@@ -178,6 +183,9 @@ interpreter:${TEXTTEST_HOME}/venv/bin/python
 *_page:${TEXTTEST_HOME}/venv/bin/html2ascii
 ```
 
+- **`home_operating_system:nt`** is what makes `config.bee.posix` load on macOS and Linux (the OS
+  name becomes an implied version; texttest-commandline, "Filtering output that changes between runs"). Without
+  it the `.posix` file is never read and the Windows paths are used everywhere.
 - **The wildcard pair** makes every `<name>_page.html` the rig writes into a result file
   `<name>_page.<app>`, so adding a checkpoint needs no config change.
 - **html2ascii is a console script of the `uitext` package** (`pip install uitext`, here through
@@ -308,7 +316,7 @@ BeeFriendly doesn't use but a new suite can start from:
   `USECASE_REPLAY_DELAY` is set (`USECASE_SCREEN_SIZE` changes the size, `USECASE_UI_LANGUAGE` the
   browser language); downloads go to `<sandbox>/downloads`, and `wait_for_download()` waits for one.
 - `run_usecase()` runs `usecase.py` (no underscore, unlike BeeFriendly's `use_case.py`) and on an
-  exception saves `termination_page.html` before re-raising.
+  exception saves `termination.html` (and `termination.png`) before re-raising.
 - Finders by `By.TEST_ID` (`data-test-id`), `enter_text`, `select_from_dropdown`,
   `wait_and_click` (retries stale and covered elements), `wait_for_visible`/`wait_for_invisible`,
   `wait_for_case_insensitive_text`, and hover, right-click, and keyboard helpers.
@@ -327,7 +335,7 @@ BeeFriendly doesn't use but a new suite can start from:
 2. Write the use case from existing step definitions; add a step definition if a user action is
    missing.
 3. Run it (services up). It fails with "new results" for each page. **Read every printout against
-   the real page**, in a visible browser (`-delay 1`) or from the saved `.html`: the printout is easy
+   the real page**, in a visible browser (`USECASE_REPLAY_DELAY=1`, see above) or from the saved `.html`: the printout is easy
    to approve without noticing it shows an error message or a half-loaded page.
 4. Approve.
 

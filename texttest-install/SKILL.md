@@ -30,7 +30,7 @@ may already have an older setup, such as a CaptureMock git checkout. Ask before 
 
 1. **TextTest:** download the Windows installer (`.msi`) from
    https://sourceforge.net/projects/texttest/files/ and run it. It installs TextTest with everything it
-   needs (its own Python, GTK for the GUI, the Meld diff tool), e.g. in `C:\TextTest`, and adds that
+   needs (its own Python, GTK for the GUI, the Meld diff tool), under `Program Files`, and adds that
    folder to PATH. It doesn't touch any Python you already have. In a **new** terminal, check:
    ```
    where texttest texttestc
@@ -117,7 +117,7 @@ git, use any other command that's on PATH. On Windows, read the warning under Pr
    hello
    mocked
    ```
-   `capturemockrc.check` (keep it in the suite's top folder: in a test folder it was ignored):
+   `capturemockrc.check` (in the suite's top folder, so it applies to every test):
    ```
    [command line]
    intercepts = git

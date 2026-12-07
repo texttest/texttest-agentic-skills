@@ -84,8 +84,10 @@ change; ask the user first.
    [python]
    intercepts = smtplib
    ```
-   Put it in the suite's **top folder**, next to `config.<app>`: in a test's own folder it is ignored.
-   Tests that never make the call are unaffected by a command-line intercept, so one rc file for the
+   Put it in the suite's **top folder**, next to `config.<app>`. A `capturemockrc.<app>` in a test
+   or sub-suite folder isn't ignored: TextTest passes the rc files from every level and CaptureMock
+   merges them, so a test can add an intercept of its own. (The GUI's record dialog looks only at
+   the top-level file, e.g. for `server_protocol`.) Tests that never make the call are unaffected by a command-line intercept, so one rc file for the
    whole suite is normal. (A whole-module Python intercept is slightly different; see
    texttest-mock-python.)
 
@@ -130,7 +132,8 @@ This means the run made **no** intercepted calls, so CaptureMock wasn't there, a
 was used. **Don't approve it: approving deletes the recording.** Usual causes:
 - Python interception: the program ran in a Python that can't import CaptureMock (e.g. the
   `interpreter:` line was removed from the config). See texttest-mock-python.
-- The rc file isn't in the suite's top folder, or `import_config_file:capturemock_config` is missing.
+- The rc file isn't in the test's folder or any folder above it, its name lacks the `.<app>` suffix,
+  or `import_config_file:capturemock_config` is missing.
 - The program stopped calling the dependency. Then the deletion may be right, but check why first.
 
 ## Mixed mode: add an intercept to tests already recorded

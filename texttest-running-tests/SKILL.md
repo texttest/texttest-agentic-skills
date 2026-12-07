@@ -62,8 +62,8 @@ closes it. So:
   config (e.g. Meld) in a window. It also cuts the diff off after 30 lines (`lines_of_text_difference`).
   Read the diff from the kept sandbox instead (see "Reading the differences").
 - **Other options that open something on the user's screen:** `-rectraffic 1` with an HTTP test rig
-  opens Swagger UI in a browser and waits for a person to click (texttest-mock-http). `-delay` with a
-  Selenium rig runs a visible browser (texttest-webgui). Recording is the user's job unless they ask
+  opens Swagger UI in a browser and waits for a person to click (texttest-mock-http). A Selenium rig
+  may run a visible browser when `USECASE_REPLAY_DELAY` is set (texttest-webgui). Recording is the user's job unless they ask
   you to do it.
 
 ## The command
@@ -73,12 +73,14 @@ texttestc -d <root suite folder> -a <app> -con -keeptmp < /dev/null
 ```
 
 - **`-d` is the root suite folder** (the one holding the root `config.<app>`). Without `-d`, TextTest
-  searches the current folder and its sub-folders for any `config.*`, and tries to load each one as an
-  application.
+  uses `TEXTTEST_HOME` if it's set (the install instructions suggest setting it), and only otherwise
+  the current folder; it searches that folder and its immediate sub-folders for any `config.*`, and
+  tries to load each one as an application. Pass `-d` so neither matters.
 - **`-a <app>`** is needed when the folder holds more than one application, and does no harm when it
   doesn't.
 - **Always pass `-keeptmp`.** It keeps each test's sandbox, in
-  `~/.texttest/tmp/<app>.<date><time>.<pid>/`. Without it, the sandbox is deleted at the end, even
+  `$TEXTTEST_PERSONAL_CONFIG/tmp` (by default `~/.texttest/tmp`, or wherever `TEXTTEST_TMP` points),
+  in a run folder `<app>[.<version>].<date><time>.<pid>/`. Without it, the sandbox is deleted at the end, even
   for failed tests. Then a test that failed once and passes on the next run (a flaky test, a
   first build, a service that was slow to start) leaves you not knowing why it failed, and that's
   worse than having spare files around. The kept runs also make "Recompute Status" possible (see
@@ -160,8 +162,8 @@ Selection options (TextTest runs only the tests that match **all** of them):
 
 ## Reading the results
 
-Each test prints one line when it finishes, in the order they finish. Suites that run their tests in
-parallel on local queues first print a `Q: Submitting ...` line per test, and prefix each result with
+Each test prints one line when it finishes, in the order they finish. On a multi-core machine
+TextTest runs tests in parallel on local queues by default, and first prints a `Q: Submitting ...` line per test, and prefix each result with
 `S:`. A run of the VendingMachineService suite:
 ```
 Using local queues for Application Vending Machine

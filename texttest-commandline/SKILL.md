@@ -267,12 +267,16 @@ Common filters:
 the first group of the regex, so `stdout:(process_id)=\d+{REPLACE \1=<pid>}` keeps the word and hides
 the number, and `stdout:(running at ).*${REPLACE \1<date>}` keeps everything before the date.
 
-**`home_operating_system` doesn't fix paths.** Setting `home_operating_system:nt` (the results were
-approved on Windows) does not change separators in the output: the failure above still
-fails with it set, and removing it from suites approved on Windows changes nothing on macOS. In the
-4.5 source its only effect on comparison is to pass a file through an empty filter when it has no
-`run_dependent_text` of its own (presumably to normalise line endings). Use the `\\` filter
-for paths.
+**`home_operating_system` doesn't fix paths, but it does load per-platform config.** Setting
+`home_operating_system:nt` (the results were approved on Windows) does not change separators in the
+output: the failure above still fails with it set. Use the `\\` filter for paths. What it does do:
+on any other OS, TextTest adds that OS's name (`posix` or `nt`, Python's `os.name`) as an implied
+base version, so `config.<app>.posix` (and any `*.posix` result or data file) is loaded on macOS and
+Linux without `-v`. That is how BeeFriendly and newsletter-microservices switch `venv/Scripts/` to
+`venv/bin/`. **Don't remove it from a suite that has `.posix` files**: they stop loading. For a suite
+approved on macOS/Linux, `home_operating_system:posix` plus `config.<app>.nt` works the same way on
+Windows. (It also passes files with no `run_dependent_text` through an empty filter, presumably to
+normalise line endings. The implied version isn't in the 4.5 docs; it's from `default/__init__.py`.)
 
 Filters apply to one file stem each. When stderr also shows paths (e.g. error messages naming the
 input file), repeat the filters with `stderr:`. **A `*` key applies a filter to every file**,
@@ -363,8 +367,10 @@ Give the project one command that works on every platform, in a new or existing 
 2. build the program and any test rig, and install dependencies (in a new clone too);
 3. run `texttestc -d <the suite folder> -a <app> -con` plus any arguments it was given, **with stdin
    empty**: otherwise the console asks "Approve?" for every failed test and waits;
-4. fail (exit non-zero) when TextTest does, and also when the output says "Rejected Application" (no
-   tests ran, which TextTest reports as success; see texttest-running-tests).
+4. fail (exit non-zero) when TextTest does, and also when the output says "Rejected Application ...
+   no tests matching the selection criteria found": nothing ran, and TextTest exits 0 for that
+   (see texttest-running-tests). Other rejections (a config error, a missing executable) already
+   exit 1.
 
 Use the project's own build tool where it has one, so the command is the one developers and CI
 already know: a `build_and_test.py` for Python, a Gradle task for Java (`./gradlew texttest`), an MSBuild target for C# (`dotnet build -t:TextTest`), a CTest test for C++ (`cmake --build` then `ctest`); see
@@ -435,7 +441,9 @@ dump:out/logs.tar.gz
 How it behaves:
 - **The collated file's path is added as the script's last argument,** after any arguments written in
   the config.
-- The script runs **in the test's sandbox**, `${TEXTTEST_ROOT}` is expanded, and stdin is empty.
+- The script runs **in the test's sandbox** and `${TEXTTEST_ROOT}` is expanded. Its stdin is **not**
+  empty: it inherits TextTest's, so a printer that reads stdin hangs in an interactive console run.
+  (With several scripts for one stem, each later one reads the previous one's stdout.)
 - It gets the test's environment (its `environment.<app>` variables) plus `TEXTTEST_ROOT`,
   `TEXTTEST_SANDBOX` and `TEXTTEST_SANDBOX_ROOT` (from the TextTest source).
 - The command is split on whitespace, so paths in it can't contain spaces.
