@@ -151,6 +151,11 @@ Points that matter:
   `default/sandbox.py`; not tried.)
   (BeeFriendly's rig doesn't pause between steps; uitext's helpers, below, sleep that long before
   each action.)
+- **Fix the window size, in both modes.** BeeFriendly's rig sets none when headless (Chrome's
+  default) and maximises when visible, so a responsive page can lay out differently when watched,
+  and on another machine or CI agent. Give both the same size, e.g.
+  `options.add_argument("--window-size=1920,1080")` instead of `--start-maximized`, as uitext's
+  helpers do.
 - **Chrome and its driver** come from Selenium Manager: the first run downloads a matching Chrome for
   Testing if Chrome isn't installed, so that run is slower and needs the network.
 
@@ -345,6 +350,24 @@ BeeFriendly doesn't use but a new suite can start from:
   Comparing these catches JavaScript errors the page doesn't show. BeeFriendly asks Chrome to keep
   the log (`goog:loggingPrefs`) but never reads it: a cheap improvement.
 
+## On CI, and in parallel
+
+**Headless Chrome needs no display**, so the rig above runs unchanged on a CI agent with no screen
+(Linux included): nothing to install beyond Chrome itself, which Selenium Manager fetches. Only a
+visible browser (`USECASE_REPLAY_DELAY` set) needs a display. BeeFriendly has no CI workflow, so this
+is from how Chrome and the rig work, not a run there; texttest-ci has the rest of the CI setup.
+
+**The tests run in parallel** by default, one per core (texttest-ci), and BeeFriendly's config
+doesn't change that. Headless browsers don't need the screen or keyboard focus, so they don't get in
+each other's way, or in the way of the person at the desk. But:
+- **They share the services behind the GUI.** Tests that change server-side state (sign someone up,
+  delete a record) must not depend on each other's data, or each test must start its own services on
+  free ports with private data, as texttest-microservices does. A test that passes alone and fails
+  in a full run usually has this problem; `-l` (one at a time) confirms it.
+- **Firefox through uitext's helpers isn't headless** (above), so it opens a window per test.
+- **To watch a test**, select just that one (`-t <test>`) when setting `USECASE_REPLAY_DELAY`, or
+  every selected test opens its own browser window at once.
+
 ## Making a new test
 
 1. Copy a test folder, keep `use_case.py`, delete the results, add the name to `testsuite.<app>`.
@@ -384,5 +407,6 @@ Not yet covered by these skills. Find out what happens before relying on one:
   and recording the browser's calls to the back end with CaptureMock (uitext has
   `add_capturemock_cookie` for a proxy that routes by cookie, not shown here).
 - Recording use cases by clicking in a browser rather than writing them.
-- Browsers other than Chrome in practice, and running in CI without a display.
+- Browsers other than Chrome in practice. (Running on CI without a display is covered above, but
+  not tried with BeeFriendly.)
 - Canvas, charts and maps, which have no text in the HTML.

@@ -54,6 +54,10 @@ server_protocol = http
 record_for_client = true
 ignore_http_headers = ETag,X-Powered-By,Origin,Accept-Encoding,Accept-Language
 ```
+- `ignore_http_headers` leaves those request headers out of the recording. CaptureMock (2.11) already
+  leaves out the ones browsers set by themselves (`Origin`, `Accept-Encoding`, `Cookie`, `Host`,
+  `User-Agent`, `Referer`, `Content-Length`, ...), so listing those is harmless but unnecessary; add
+  only what's left that varies (`Accept-Language`, `ETag`, tracing ids).
 - `server_protocol = http` switches TextTest and CaptureMock into client-server mode. With it there
   is no mixed mode: `-rectraffic 0` replays, `1` records, and `2` reaches the rig as
   `TEXTTEST_CAPTUREMOCK_MODE=3` ("disabled"). What "disabled" does is up to the rig; the vending
@@ -203,8 +207,8 @@ tokens, cookies or personal data before committing.
 - Several requests simply follow each other, each with its response, in the order they were made.
 - **`ignore_http_headers` only affects new recordings.** A replay copies each `<-CLI:` request and its
   headers into the new file unchanged. So headers recorded before you added them to the ignore list
-  (an `Origin` with an old port, the browser's `Accept-Language`) stay in the file through every
-  replay. They're harmless but confusing to a reader: delete them from the request by hand, run the
+  (the browser's `Accept-Language`, or headers an older CaptureMock recorded) stay in the file
+  through every replay. They're harmless but confusing to a reader: delete them from the request by hand, run the
   test, and check that the response doesn't change.
 
 ## Making new tests without a browser
