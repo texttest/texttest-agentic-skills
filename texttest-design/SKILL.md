@@ -157,7 +157,10 @@ can show. (A test rig's printer for domain objects, above, follows the same rule
 - **It never reads the approved results** (or any other expected output) to decide what to print.
   The printout must depend only on the file. A printer that kept the approved character when a value
   was "close enough" made the tests pass everywhere, and was rejected as backwards: it can no longer
-  notice a change.
+  notice a change. When "close enough" is right for *numbers*, print the numbers and let TextTest
+  compare them with `floating_point_tolerance` / `relative_float_tolerance` (texttest-commandline,
+  "Filtering output that changes between runs"): it knows both sides, and a change beyond the
+  tolerance still fails.
 - **Look for one the project already has**: a debug dump, an `inspect` or `list` command, a small
   helper like a `read_dump.py` that lists an archive's members. Reusing it also means the printout
   matches what developers already look at.
@@ -226,7 +229,8 @@ comparison after changing the printer: the target is no difference at all.
 Give the project **one build-and-test script** that works everywhere, e.g. Python with only the
 standard library: sync the environment, run `texttestc` with stdin closed (or it can wait at a prompt
 forever), fall back to `uvx --from texttest --with capturemock texttestc` when TextTest isn't
-installed, and exit with TextTest's exit code (0 only when all passed). Then a new clone on any
+installed, and exit with TextTest's exit code (0 when all passed or failed only on known bugs), and non-zero
+when the output says "Rejected Application" (texttest-ci). Then a new clone on any
 platform is one command away from a test run.
 
 ## Reading a set of failures

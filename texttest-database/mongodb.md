@@ -46,8 +46,10 @@ A collection file is a plain JSON list:
   { "_id": "65cf8470e00b5fc13a7fcbdd", "Name": "Bank",  "Coins": [] }
 ]
 ```
-- An `_id` that is a valid ObjectId string is inserted as an `ObjectId`; any other `_id` stays a
-  string. Give every document an `_id`: changes are worked out by matching `_id`s.
+- An `_id` that is a valid ObjectId string is inserted as an `ObjectId`; any other string `_id` stays
+  a string. **A number as `_id` crashes `create()`** with a `TypeError` (dbtext only catches
+  `InvalidId`), so write numeric ids as strings (`"_id": "7"`). Give every document an `_id`: changes
+  are worked out by matching `_id`s.
 - A collection file with invalid JSON is skipped with a warning on stderr
   (`WARNING: DbText found invalid json in MongoDB data file at ...`), so the test fails on stderr
   rather than silently running with less data.
@@ -62,7 +64,7 @@ import dbtext
 testdbname = "ttdb_" + str(os.getpid())   # folder for mongod's files, unique per run
 with dbtext.LocalMongo_DBText(data_dirname="mongodata", db_dirname=testdbname) as db:
     db.create(transactions=False)
-    if not db.setup_succeeded():
+    if not db.setup_succeeded():          # catches little: see below
         logging.error("Failed to start mongodb")
         sys.exit(1)
     db_conn_string = "mongodb://localhost:" + str(db.port)
@@ -78,6 +80,12 @@ with dbtext.LocalMongo_DBText(data_dirname="mongodata", db_dirname=testdbname) a
   its log, loads every `mongodata/<db>/<coll>.json` and inserts it. The paths are relative to the
   sandbox, so it gets the merged data and the database files stay in the sandbox. Leaving the `with`
   block stops `mongod`.
+- **`setup_succeeded()` is nearly always true**: it only checks that a client object was made, which
+  happens even after "Database was not primary even after waiting 60 seconds". Worse, if `mongod`
+  exits before printing "Waiting for connections" (a bad `--dbpath`, a version that can't read the
+  files), `create()` **waits forever** for that line. Run such suites with a time limit
+  (`kill_timeout` in the config, or the CI job's own), and pass `logfile=` to `create()` so
+  `mongod`'s output is kept for reading.
 - **`transactions=False`** starts a plain server. `True` (the default) starts a one-member replica set
   so the program can use transactions; only ask for it if the program does.
 - **Passing the connection**: the vending machine service reads ASP.NET configuration, so the rig sets
@@ -115,7 +123,10 @@ Bank: [
 
 **Generated ids are replaced** in `created` files: an ObjectId (or a non-numeric string, or a very
 large number) becomes `<COLLECTION>_ID_<n>`, e.g. `ORDERS_ID_1`, and other fields in those created
-documents that held the same id are replaced too. So a newly inserted document gives the same result
+documents that held the same id are replaced too, but only **top-level fields holding the id as a
+string**. A reference stored as an `ObjectId`, inside a sub-document or in an array, or in an
+`updated` document, keeps the raw id, which changes every run: filter it, or store references as
+strings. So a newly inserted document gives the same result
 every run. Ids in `updated` and `deleted` files come from your data, so they're stable anyway. An id
 the *program* numbers itself is left alone when it's a small number. From restful-booker's
 `create_new_booking`:
@@ -132,6 +143,10 @@ bookings: [
 
 - **`RuntimeError: Could not find MongoDB, have you installed it?`**: no `mongod` where dbtext looks
   (above). Install MongoDB Community Server in the default location.
+- **The test hangs in `create()`**: `mongod` exited before it was ready; see `setup_succeeded()`
+  above.
+- **`TypeError: id must be an instance of (str, bytes, ObjectId)`** from `create()`: a numeric `_id`
+  in the starting data.
 - **"Failed to start mongodb" / `Database was not primary even after waiting 60 seconds`**: `mongod`
   started but wasn't ready. Run with `-keeptmp` and look in the sandbox (`ttdb_<pid>/`); try starting
   the same `mongod` by hand.

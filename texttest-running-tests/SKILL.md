@@ -116,7 +116,7 @@ on a real run yet.)
 
 A project script is the right way in when it sets up what the tests need, but check how it runs
 TextTest:
-- `rpg-combat/integration_tests/run_texttests.bat` runs `texttestc.exe -con @args`. Good: extra
+- A script like `integration_tests/run_texttests.bat` that runs `texttestc.exe -con @args` is good: extra
   arguments such as `-t` are passed on. Give it stdin.
 - `newsletter-microservices/start_texttest.bat` and `BeeFriendly/start_texttest.bat` run plain
   `texttestc.exe` with no `-con`, which opens the GUI. Don't run these. Do their setup steps yourself
@@ -150,6 +150,24 @@ Selection options (TextTest runs only the tests that match **all** of them):
   filter files.
 - **`-r <time>`**: by approved run time, for suites that store `performance.<app>`
   (texttest-performance).
+- **`-bx <session>`**: the tests a batch session would run (its `batch_filter_file`,
+  `batch_timelimit`, `batch_extra_version`), without batch mode; e.g. to reproduce what CI ran
+  (texttest-ci).
+
+Other options worth knowing:
+- **`-stop`** cancels the rest of the run after the first failure, but **only with `-l`** (run one
+  test at a time): by default tests run in parallel and are all submitted at once, so `-stop` alone
+  stops nothing (checked on macOS).
+- **`-l`** runs the tests one at a time. Slower; use it when tests interfere with each other, or to
+  read the output of one at a time.
+- **`kill_timeout:<seconds>`** in the config kills a test after that much wall-clock time. The
+  default, 0, never does, so a program that hangs (waits for input, a server that never answers)
+  holds the run forever. Suggest it to the user for suites with servers or networks.
+- **`-c <folder>`** sets the checkout, `$TEXTTEST_CHECKOUT`, for configs that find the program
+  through it (`executable:${TEXTTEST_CHECKOUT}/build/...`), so one suite can test another clone.
+- **`-vanilla`** ignores the personal config (`~/.texttest/config`), e.g. to check a failure isn't
+  caused by someone's local settings. Careful on Windows: the personal config is where
+  `capturemock_path` usually is, so CaptureMock tests may then fail for that reason alone.
 - **`-v <version>`**: run a version (`config.<app>.<version>`), e.g. `-v mssql` to run the database
   tests against SQL Server, or `-v sh` for the shell version of petstore.
 - **`-cp <n>`**: run each selected test n times. Use it to check whether a failure is flaky.
@@ -319,7 +337,9 @@ and texttest-design ("Filtering run-dependent text").
    whole suite once normally, to see the filter doesn't hide anything in other tests.
 Recomputing also works the other way. To see what an existing scrubber hides, take it out and
 recompute: with VendingMachineService's port filters removed, all four tests failed on
-`differences in stdout`, showing the real port numbers, without running anything.
+`differences in stdout`, showing the real port numbers, without running anything. **Without
+editing the config**, add `-ignorefilters` to the recompute (`-reconnect <run> -reconnfull
+-ignorefilters`): every filter is switched off for that comparison only (checked on macOS).
 
 If the run wasn't kept (someone ran it without `-keeptmp`), run the failing tests again after adding
 the filter, and check the filtered files the same way. If the difference doesn't come back, you
@@ -332,7 +352,7 @@ so a wrong approval turns a bug into the specification.
 
 - **Follow the user's policy.** Some users approve every change themselves, because these tests are
   their executable specification. Then show the diffs and ask them to approve, in the GUI or with
-  `texttestc` themselves. rpg-combat's own skill says to stop and ask the user to approve, and never
+  `texttestc` themselves. A project's own agent instructions may say to stop and ask the user to approve, and never
   use `-o` or `-n` unless asked. **If there's no stated policy, ask the user before approving
   anything.** Show them what you would approve and why, and wait for them to agree.
 - **When you may approve,** read every diff first, and only approve the kind 1 failures above. Kinds 3
@@ -344,9 +364,18 @@ so a wrong approval turns a bug into the specification.
   - Through the prompt: `printf 'a\n' | texttestc -d <root> -a <app> -con -keeptmp -t <test>` answers
     "approve" to the first failed test. Select exactly one test this way. With several tests
     failing, the answers go to the tests in the order they finish, which isn't fixed.
-  - When recording or running a version, the prompt also offers `Approve Version <v>(1)`. Plain `a` saves
-    the default results. Pick the version only when the results really are specific to it
-    (texttest-setup-capturemock, texttest-commandline: "Versions").
+  - When recording or running a version, the prompt also offers `Approve Version <v>(1)`, one
+    number per version. Plain `a` saves the default results, shared by every version and platform,
+    even with `-v`. Pick the version only when the results really are specific to it. **In a suite
+    with `home_operating_system`, a run on the other OS offers `Approve Version posix`/`nt`, and
+    plain `a` overwrites the home platform's results** (texttest-versions).
+  - `ReplaceText` changes the same text in the approved files of many tests at once, e.g. a renamed
+    message, without running the program:
+    `printf 'a\n' | texttestc -d <root> -a <app> -t <test> -s "default.scripts.ReplaceText old=<regex> new=<text> file=stdout"`.
+    It writes edited copies to a sandbox and shows each as a difference to approve; nothing changes
+    until it's approved (checked on macOS). Select the tests as for a run. Read the differences
+    before approving, as for any approval. `-s default.scripts.CountTest` just counts the selected
+    tests.
   - `a+` saves the exact new value of a performance figure; `a` saves the average of the old and new
     values (texttest-performance).
   - `-o` approves **every** failed test without asking, and `-n` also re-saves the tests that passed

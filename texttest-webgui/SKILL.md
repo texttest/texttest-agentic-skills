@@ -257,9 +257,11 @@ Options, given on its command line:
   (spinners, cookie banners, version footers, ads, a live clock).
 - `--icons class1,class2`: print these classes (or element ids) as `:name:` icons, for icon sets
   other than Font Awesome and Kendo.
-- `--modals class1,class2`: an element with one of these classes is a modal dialog. When one is in
-  the page, **only the dialog is printed**, between `____ Modal dialog ____` lines, as a user sees
-  only the dialog. Same for an open `<dialog>`.
+- `--modals class1,class2`: a **`<div>`** with one of these classes is a modal dialog (the class on
+  any other element is ignored). When one is in the page, **only the dialog is printed**, between
+  `____ Modal dialog ____` lines, as a user sees only the dialog; printing stops at the end of the
+  *first* one, so a second dialog, or anything after the first, never shows. Same for an open
+  `<dialog>`.
 - `--show-invisible`: print hidden elements too (see below).
 - Several files at once print one after the other, each under a `--- <name> ---` heading (a leading
   `001_` is dropped from the name).
@@ -280,6 +282,13 @@ lives only in the DOM's *properties*, not its attributes, is invisible to it:
 - **Ticked checkboxes and radio buttons print as unticked** (`[ ] Daisy` in `ScoreGarden` although
   Daisy was clicked), and a **dropdown prints all its options, not the one chosen**.
 - **Disabled buttons look like enabled ones.**
+- **Some ordinary markup makes it stop part-way, and still exit 0**: an `<input type="submit">` or
+  `type="button"` with no `value`, or an `<img>` or `<iframe>` with no `src`. It writes "Failed to
+  parse browser text" and a traceback to stderr and prints only what it had got to. TextTest puts a
+  collate script's stderr in `framework_tmp/<stem>.collate_errs`, which isn't compared, so **a
+  truncated printout can be approved, and pass, without anyone seeing an error**. When a printout
+  ends suspiciously early, look in that file; then fix the page (give the button a `value`, the image a
+  `src`) or `--ignore` the element's class.
 
 So the printout shows what the page *says* (headings, messages, results, which elements exist), not
 the state of the form. Check the state through what the application does with it (the score names the
@@ -292,8 +301,11 @@ def print_form_state():
 ```
 
 **Hidden elements** are left out only when the HTML says so:
-- inline `style="display:none"` (Vue's `v-show`, jQuery's `.hide()`), or positioned off-screen with
-  a negative `left`/`top`;
+- inline `style="display:none"` (Vue's `v-show`, jQuery's `.hide()`), but not
+  `display:none !important` (the value is compared as a whole), and not an inline
+  `visibility:hidden` style;
+- positioned off-screen with inline `position:absolute` *and* a negative `left`/`top` (`fixed` or
+  `relative` with the same offsets is printed);
 - a `hidden="..."` or `visibility="hidden"` attribute with a value. A bare `<div hidden>` **is
   printed** (the parser sees no value);
 - a `data-test-explicit-display="none"` attribute (below).
@@ -313,7 +325,8 @@ browser round trip per element, so keep the selector narrow.
 The `uitext` package also has `uitext.selenium.selenium_utils`, a library of step-definition helpers
 BeeFriendly doesn't use but a new suite can start from:
 - `setup(url, browser="chrome"|"firefox"|"edge")`, headless at 1920x1080 unless
-  `USECASE_REPLAY_DELAY` is set (`USECASE_SCREEN_SIZE` changes the size, `USECASE_UI_LANGUAGE` the
+  `USECASE_REPLAY_DELAY` is set (but **Firefox probably always shows a window**: the helper sets
+  `options.headless = True`, which current Selenium no longer reads; add `-headless` yourself) (`USECASE_SCREEN_SIZE` changes the size, `USECASE_UI_LANGUAGE` the
   browser language); downloads go to `<sandbox>/downloads`, and `wait_for_download()` waits for one.
 - `run_usecase()` runs `usecase.py` (no underscore, unlike BeeFriendly's `use_case.py`) and on an
   exception saves `termination.html` (and `termination.png`) before re-raising.
@@ -321,10 +334,13 @@ BeeFriendly doesn't use but a new suite can start from:
   `wait_and_click` (retries stale and covered elements), `wait_for_visible`/`wait_for_invisible`,
   `wait_for_case_insensitive_text`, and hover, right-click, and keyboard helpers.
 - `capture_all_text(name)` saves `<name>.html` *and* a `.png` screenshot, never overwriting:
-  a second capture with the same name becomes `<name>_2nd_page`, `_3rd_`, ... With
+  a second capture with the same name becomes `<name>_2nd_page`, `_3rd_`, ... This works by
+  replacing `page` in the name, so **a name without `page` in it hangs on its second capture**
+  (the renaming loop never finds a free name). Always end names with `_page`. With
   `capture_numbered = True` it prefixes `001_`, `002_`, ... so pages sort in the order taken.
   It can also inline shadow-DOM content (`find_shadow_dom_info`) so web components get printed.
-- `close()` fetches **the browser console log** and writes it to stderr: warnings and errors
+- `close()` fetches **the browser console log** (Chrome and Edge only; Firefox gives none) and
+  writes it to stderr: warnings and errors
   (`global_error_level`) go to `browser_console_error_file`, the rest to `browser_console_file`.
   Comparing these catches JavaScript errors the page doesn't show. BeeFriendly asks Chrome to keep
   the log (`goog:loggingPrefs`) but never reads it: a cheap improvement.
@@ -335,8 +351,9 @@ BeeFriendly doesn't use but a new suite can start from:
 2. Write the use case from existing step definitions; add a step definition if a user action is
    missing.
 3. Run it (services up). It fails with "new results" for each page. **Read every printout against
-   the real page**, in a visible browser (`USECASE_REPLAY_DELAY=1`, see above) or from the saved `.html`: the printout is easy
-   to approve without noticing it shows an error message or a half-loaded page.
+   the real page**, in a visible browser (`USECASE_REPLAY_DELAY=1`, see above) or from the saved
+   `.html`: the printout is easy to approve without noticing it shows an error message, a
+   half-loaded page, or stops early (see "What it doesn't show").
 4. Approve.
 
 When a layout change fails every test at once, read one diff, check it's only the intended change,

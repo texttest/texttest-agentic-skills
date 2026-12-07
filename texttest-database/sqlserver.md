@@ -20,7 +20,9 @@ The machine needs:
   the highest-named driver starting `ODBC Driver`, else one starting `SQL Server`. Check with
   `python -c "import pyodbc; print(pyodbc.drivers())"`.
 - **`dbtext` and `pyodbc`** in the rig's Python (in `pyproject.toml`:
-  `"pyodbc>=5 ; sys_platform == 'win32'"` keeps it out of other platforms' environments).
+  `"pyodbc>=5 ; sys_platform == 'win32'"` keeps it out of other platforms' environments). SQLite
+  runs without it, but then its errors appear as `NameError: name 'pyodbc' is not defined` (see
+  [sqlite.md](sqlite.md), "Troubleshooting"); install it everywhere if that gets in the way.
 
 The rig can't install these, so check them before the first run and tell the user what's missing.
 tutorial_database's `build_and_run.py --mssql` does these checks before starting TextTest.
@@ -33,7 +35,8 @@ DRIVER={ODBC Driver 18 for SQL Server};SERVER=(localdb)\MSSQLLocalDB;Integrated 
 ```
 It connects to the `master` database first, which every SQL Server has, and runs `CREATE DATABASE`.
 With LocalDB, the database's `.mdf` file is created in `$TEXTTEST_SANDBOX`, so it goes with the
-sandbox; with another server, the files go wherever that server keeps them, so dropping the database
+sandbox. Dropping the database at the end deletes it, so `-keeptmp` does **not** keep it: to look at
+the data after a run, dump it from the rig before the `with` block ends. With another server, the files go wherever that server keeps them, so dropping the database
 at the end matters (`with` does it).
 
 For anything else, override `make_connection_string_template` in a subclass. tutorial_database's,
@@ -64,7 +67,11 @@ class MssqlTestDB(dbtext.MSSQL_DBText):
 - **`TrustServerCertificate=yes`** is needed with ODBC Driver 18 against a local server; without it
   the connection fails on the certificate.
 - For SQL login rather than Windows login, `MSSQL_DBText.set_connection_string_template(server, user,
-  password)` sets `UID`/`PWD`. Take the password from the environment, never the test files.
+  password)` sets `UID`/`PWD`. Take the password from the environment, never the test files. Call it
+  **before constructing** the object (the constructor connects to `master` straight away), and note
+  that the string it makes has no `TrustServerCertificate=yes;`, so with ODBC Driver 18 against a
+  local server add it: `cls.connectionStringTemplate += "TrustServerCertificate=yes;"`, or build the
+  string in `make_connection_string_template` as above.
 - The template is worked out once per process and cached on the class.
 - `get_connection_string()` gives the test database's ODBC string: pass it to a program using
   `pyodbc` directly, or wrap it as above for SQLAlchemy. A .NET program needs an ADO.NET string

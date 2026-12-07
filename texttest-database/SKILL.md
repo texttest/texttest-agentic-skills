@@ -220,7 +220,8 @@ seconds together, most of it building and starting the .NET service. SQLite need
 start, so it adds least.
 
 Run with `-keeptmp` and look in the sandbox when the starting data isn't what you expected: it keeps
-the merged or copied data folder (and the database files, for MongoDB, SQLite and LocalDB).
+the merged or copied data folder (and the database files, for MongoDB and SQLite; a LocalDB `.mdf`
+is deleted when the database is dropped).
 
 ## Troubleshooting (any database)
 

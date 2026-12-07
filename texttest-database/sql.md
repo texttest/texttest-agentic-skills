@@ -28,15 +28,22 @@ A table file is a JSON list of rows, column names as keys:
   { "internalId": 2, "name": "Magpie",    "type": "bird" }
 ]
 ```
-- A table with no file starts empty. Tables are loaded in any order; a row that fails a foreign key
-  constraint is retried after the others, up to five rounds.
+- A table with no file starts empty. Tables are loaded in any order; a table file whose insert fails
+  a foreign key constraint is retried **as a whole** after the others, up to five rounds. That only
+  helps between tables: rows in one table that reference each other must be in dependency order.
 - **Give every row its primary key**, explicitly. If a single-column key is missing from some rows,
   dbtext fills it in with the row's position in the file, starting at 0, which is rarely what the
   program expects.
 - Explicit values for auto-numbered key columns are fine: SQLite accepts them, and on SQL Server
   dbtext retries the insert with `IDENTITY_INSERT` on.
-- Use `null` for NULL. Date and datetime columns come out in the results as ISO strings
-  (`"2022-08-06"`), so write them that way in the starting data too.
+- **Write every column in every row, in the same order.** dbtext compares a row as a whole: a row
+  that leaves out a nullable column comes back from the database with it as `null`, so it differs
+  from the starting row and is reported as **updated** on every run, even untouched. And the insert
+  takes its column list from the *first* row and the values from each row in its own order, so a row
+  with its keys in a different order puts values in the wrong columns (or fails to insert).
+- Use `null` for NULL. Dates and datetimes come out in the results as Python's ISO strings: dates as
+  `"2022-08-06"`, datetimes with a `T`, `"2022-08-06T14:30:00"`. Write them exactly that way in the
+  starting data, or the row shows as updated.
 
 The SQL file is read like this:
 - lines starting `--`, blank lines and any line *containing* `USE [` are skipped, and so are lines
@@ -103,7 +110,7 @@ dbtext sorts rows into created/updated/deleted by matching primary keys between 
 the table at the end. It asks the database driver for each table's key, and when it gets none, every
 row has the same empty key, so **without any error**:
 - if the table had starting rows, every new or changed row is reported as **updated**, and nothing is
-  ever **created** or **deleted**;
+  ever **created**, or **deleted** (except when the table ends up empty: then every row is deleted);
 - if the table started empty, everything is created (which looks right, and hides the problem).
 
 This happens:

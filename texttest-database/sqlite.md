@@ -89,6 +89,13 @@ separate process gets the same path, since it starts in the sandbox too.
 
 ## Troubleshooting
 
+- **`NameError: name 'pyodbc' is not defined`** after an SQLite error: dbtext's error handling
+  catches `pyodbc` exceptions even for SQLite, so without `pyodbc` installed any failure while
+  creating or loading turns into this `NameError`. Read the exception *above* it in the traceback
+  ("During handling of the above exception...") for the real error. Installing `pyodbc` (it needs no
+  ODBC driver to import) gives the usual message instead. It also means a foreign-key failure on
+  SQLite (`sqlite3.IntegrityError`) is never retried; that only matters with
+  `PRAGMA foreign_keys = ON` in the schema.
 - **New rows are reported as updated, or nothing is ever deleted**: the `get_primary_key_columns`
   override is missing.
 - **`ValueError: file empty_db.sql not found`**: the schema file isn't in the sandbox; add

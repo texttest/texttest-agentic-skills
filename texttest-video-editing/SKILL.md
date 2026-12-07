@@ -139,7 +139,9 @@ Rules that mattered:
   not "skin" or "jacket". Skin comes in many colours, and the printer can't tell what an object is.
   Brand colours can be named after the brand's palette.
 - **Never make it pass by reading the approved printout** (e.g. keeping the approved character when
-  a value is "close enough"). That was rejected: it can no longer notice a change.
+  a value is "close enough"). That was rejected: it can no longer notice a change. (If the printout
+  had numbers rather than characters, TextTest's own `floating_point_tolerance` would be the honest
+  way to allow small differences; see texttest-commandline.)
 
 ## Coarse on purpose: tuning the thumbnails
 

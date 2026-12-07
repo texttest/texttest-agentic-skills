@@ -131,7 +131,14 @@ stdout:\\{REPLACE /}
 stdout:\d{4}-\d\d-\d\d \d\d:\d\d{REPLACE <timestamp>}
 ```
 
-- **Dictionaries** are written as `[name]` ... `[end]` sections of `key:value` lines.
+- **Dictionaries** are written as `[name]` ... `[end]` sections of `key:value` lines. Ordinary
+  settings added *after* a section without an `[end]` are read as part of it: TextTest warns
+  (`Config entry name '...' found in section '...', but defined at global scope. Did you forget an
+  [end] marker?`), and some of them (e.g. `batch_external_format`) then silently have no effect.
+  Append new settings above the first section, or close it with `[end]`.
+- **`${TEXTTEST_ROOT}` is set for the test, not for TextTest itself**: it works in `executable`,
+  `interpreter`, `copy_test_path` and the like, but not in settings TextTest uses on its own behalf,
+  such as `batch_external_folder` (texttest-ci).
 - **Environment variables** like `${TEXTTEST_ROOT}` are expanded in config values. Use them so the
   suite works from any checkout. `TEXTTEST_ROOT` is always the root suite folder (the one holding the
   root `config.<app>`), even in a sub-suite's `config.<app>`.
@@ -206,7 +213,11 @@ and prints the receipt.
 ## Giving the program its input
 
 A test controls the program through four things, all plain files in the test folder:
-- **`options.<app>`:** command-line arguments, on one line, separated by spaces.
+- **`options.<app>`:** command-line arguments, on one line, separated by spaces. On Windows, a
+  string containing `Program Files` (here, in `interpreter`, or in `executable`) is **not split at
+  all**: TextTest treats the whole thing as one path, so `interpreter:C:\Program Files\Python312\python.exe -u`
+  looks for a program called `python.exe -u`. Keep arguments out of such strings (or install
+  outside `Program Files`); from `plugins.splitcmd`, not tried on Windows.
 - **`stdin.<app>`:** piped to standard input. Use it for programs that read data from stdin and for **interactive programs**: put the answers to their prompts in it, one per line.
 - **`environment.<app>`:** environment variables (below).
 - **Test data** copied into the sandbox (next section).
@@ -242,7 +253,23 @@ first.
   ```
   MY_INPUT_DIR:$TEXTTEST_SANDBOX/Sample input folder
   ```
-- **Options files** at every level are combined. `{CLEAR}` drops the more general ones.
+- **Options files** at every level are combined. `{CLEAR}` drops the more general ones, and
+  `{CLEAR <option>}` just one (see "Removing an inherited setting" below). `$VAR` and `${VAR}` in
+  them are replaced from the test's environment, e.g. `--input $TEXTTEST_SANDBOX/in.txt`.
+- **The environment variable can name the data instead**: `copy_test_path:$MY_DATA` copies whatever
+  `MY_DATA` points to (from `environment.<app>` or the outside environment) and changes `MY_DATA` to
+  the copy in the sandbox. Or keep the name and add `[test_data_environment]` `data:MY_DATA`, which
+  sets `MY_DATA` to the sandbox copy of `data`. Both set the variable even when no data is found.
+  This is the cure when a program finds its input through a variable and the test can't find the
+  file: no option or path needs changing.
+- **Variants of the same data**: `copy_test_path_merge:<name>` combines every `<name>` found from
+  the root down to the test instead of taking the nearest: files are appended (general first),
+  folders are merged with the most specific copy of each file winning. Good for a settings file or a
+  data folder where tests change one file. `copy_test_path_script` (`<name>:<script>`) runs your
+  script with source and destination instead of copying, e.g. to fill in a template; and test data,
+  like results, can have a version suffix (`data.<app>.mssql`) picked up only with that version.
+  `partial_copy_test_path` (UNIX only) copies only the files a test changes and links the rest, for
+  very large data.
 - **Environment files** are also combined, and the most specific value wins.
 
 ## Filtering output that changes between runs
@@ -300,7 +327,33 @@ stdout:Build on
 
 **A file not worth comparing at all**: `discard_file:stderr` stops TextTest saving or comparing it
 (e.g. a program that dumps a whole downloaded document to stderr for debugging). Prefer filtering when
-some of the file still matters.
+some of the file still matters. Two narrower forms: `discard_file_if_empty:<stem>` drops the file only
+when it has nothing but whitespace (so an empty stderr needs no approved file, but any output still
+fails), and `[discard_file_text]` `<stem>:<pattern>` drops it when it contains the pattern.
+
+**Numbers that differ in the last digits** between compilers, platforms or library versions: rather
+than filtering them away, give a tolerance. `[floating_point_tolerance]` `stdout:0.01` treats two
+floating-point numbers as equal when they differ by at most 0.01 (absolute);
+`[relative_float_tolerance]` `stdout:0.01` allows 1%. TextTest compares the two numbers itself, after
+the other filters, so the approved file keeps its value and a bigger change still fails (checked:
+`1.005` against an approved `1.000` passes with 0.01, `1.05` fails). It works on a line diff, so the
+numbers must be at the same place on the same line; `[floating_point_split]` gives the separator
+when numbers are glued to other text.
+
+**More than one line, or part of a line** (from the 4.5 filter syntax, not all tried here):
+- `<pattern>{LINES 3}` removes the matching line and the 2 after it; `{PREVLINES 2}` the 2 before.
+- `<start>{->}<end>` removes everything between the two matches (`{[->]}` also removes the start and
+  end lines). Use it for a block such as a stack trace or a dump whose size varies.
+- `{LINE 1}` removes line 1; `<pattern>{WORD 3}` removes only the third word (`{WORD -1}` the last,
+  `{WORD 4+}` from the fourth on), and can be combined with `{REPLACE}`; `<pattern>{MATCH 2}` only the
+  second matching line.
+
+**Removing an inherited setting**: a list value `{CLEAR LIST}` empties what more general configs
+set, and `{CLEAR <value>}` removes one value, e.g. in a suite's config `[run_dependent_text]`
+`stdout:{CLEAR LIST}` to drop the root's stdout filters there. The same works in `options.<app>`:
+`{CLEAR}` drops the more general files' options, `{CLEAR --verbose}` one flag, and
+`{CLEAR -o out.txt}` an option with its value (the words must match as a sequence: `{CLEAR -o}`
+alone would leave `out.txt` behind).
 
 - **A filter without `{REPLACE ...}` deletes each whole line it matches**. Use it for lines
   whose number varies between machines, e.g. a warning printed once per CPU thread. This includes
@@ -481,7 +534,8 @@ where they differ from the default version's, and the default results are used w
 results. A file the version doesn't produce at all is approved as a placeholder saying "Auto-generated
 by TextTest to simulate missing file for this version...". With CaptureMock, see
 texttest-setup-capturemock (the [petstore example](https://github.com/texttest/tutorial_mocking_dependencies/tree/with_tests/petstore)
-runs a Python and a shell version of the program against the same tests).
+runs a Python and a shell version of the program against the same tests). More on versions, base
+versions, the OS versions TextTest adds by itself, and approving into the right one: **texttest-versions**.
 
 ## Input from an earlier step
 
