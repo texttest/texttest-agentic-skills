@@ -190,9 +190,8 @@ interpreter:${TEXTTEST_HOME}/venv/bin/python
 *_page:${TEXTTEST_HOME}/venv/bin/html2ascii
 ```
 
-- **`home_operating_system:nt`** is what makes `config.bee.posix` load on macOS and Linux (the OS
-  name becomes an implied version; texttest-versions, "Versions TextTest adds by itself"). Without
-  it the `.posix` file is never read and the Windows paths are used everywhere.
+- **`home_operating_system:nt`** is what makes `config.bee.posix` load on macOS and Linux
+  (texttest-versions, "Versions TextTest adds by itself").
 - **The wildcard pair** makes every `<name>_page.html` the rig writes into a result file
   `<name>_page.<app>`, so adding a checkpoint needs no config change.
 - **html2ascii is a console script of the `uitext` package** (`pip install uitext`, here through
@@ -291,11 +290,11 @@ lives only in the DOM's *properties*, not its attributes, is invisible to it:
 - **Disabled buttons look like enabled ones.**
 - **Some ordinary markup makes it stop part-way, and still exit 0**: an `<input type="submit">` or
   `type="button"` with no `value`, or an `<img>` or `<iframe>` with no `src`. It writes "Failed to
-  parse browser text" and a traceback to stderr and prints only what it had got to. TextTest puts a
-  collate script's stderr in `framework_tmp/<stem>.collate_errs`, which isn't compared, so **a
-  truncated printout can be approved, and pass, without anyone seeing an error**. When a printout
-  ends suspiciously early, look in that file; then fix the page (give the button a `value`, the image a
-  `src`) or `--ignore` the element's class.
+  parse browser text" and a traceback to stderr and prints only what it had got to. That stderr
+  isn't compared (texttest-commandline, "Checking files the program writes"), so **a truncated
+  printout can be approved, and pass, without anyone seeing an error**. When a printout ends
+  suspiciously early, look in the kept sandbox's `framework_tmp/<stem>.collate_errs`; then fix the
+  page (give the button a `value`, the image a `src`) or `--ignore` the element's class.
 
 So the printout shows what the page *says* (headings, messages, results, which elements exist), not
 the state of the form. Check the state through what the application does with it (the score names the
@@ -359,13 +358,12 @@ BeeFriendly doesn't use but a new suite can start from:
 visible browser (`USECASE_REPLAY_DELAY` set) needs a display. BeeFriendly has no CI workflow, so this
 is from how Chrome and the rig work, not a run there; texttest-ci has the rest of the CI setup.
 
-**The tests run in parallel** by default, one per core (texttest-ci), and BeeFriendly's config
-doesn't change that. Headless browsers don't need the screen or keyboard focus, so they don't get in
+**The tests run in parallel** by default (texttest-running-tests, "Tests run in parallel"), and
+BeeFriendly's config doesn't change that. Headless browsers don't need the screen or keyboard focus, so they don't get in
 each other's way, or in the way of the person at the desk. But:
 - **They share the services behind the GUI.** Tests that change server-side state (sign someone up,
   delete a record) must not depend on each other's data, or each test must start its own services on
-  free ports with private data, as texttest-microservices does. A test that passes alone and fails
-  in a full run usually has this problem; `-l` (one at a time) confirms it.
+  free ports with private data, as texttest-microservices does.
 - **Firefox through uitext's helpers isn't headless** (above), so it opens a window per test.
 - **To watch a test**, select just that one (`-t <test>`) when setting `USECASE_REPLAY_DELAY`, or
   every selected test opens its own browser window at once.

@@ -85,8 +85,8 @@ video:uv run --quiet --project ${TEXTTEST_ROOT}/.. python ${TEXTTEST_ROOT}/print
 video:videos/clip/clip_with_outro.mp4
 ```
 
-The printout becomes `video.<app>`. TextTest adds the file's path as the script's last argument and
-runs it in the sandbox; its errors go to `framework_tmp/video.collate_errs` in a kept sandbox. A
+The printout becomes `video.<app>` (how a collate script is run, and where its errors go:
+texttest-commandline, "Checking files the program writes"). A
 test that should render nothing gets no `video.<app>`, and a stray render then fails it.
 
 ## What the video printer prints

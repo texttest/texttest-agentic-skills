@@ -111,8 +111,8 @@ change; ask the user first.
    With `-con`, texttestc then waits at a "View details(v), Approve Version rectraffic(1), Approve(a)
    ..." prompt; `a` is the plain approve. "Approve Version rectraffic" would save the files under a
    version called `rectraffic`, which no normal run reads. From a script or an agent, give it
-   `< /dev/null` (it carries on, and deletes the sandbox; with stdin left open it waits forever), and
-   add `-keeptmp` to keep the sandbox for reading.
+   stdin that ends (texttest-running-tests): it then carries on without approving and deletes the
+   sandbox, so add `-keeptmp` to keep the recording for reading.
 
 2. **Read the recording before approving**: it's now part of what the test checks. Check the program
    makes the calls you expect, with the arguments you expect, and that the answers look like the real

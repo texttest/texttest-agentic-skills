@@ -86,15 +86,14 @@ dump:uv run --quiet --project ${TEXTTEST_ROOT}/.. python ${TEXTTEST_ROOT}/read_d
 
 ## One script to build and test
 
-A `build_and_test.py` at the repo root, using only Python's standard library so it works in a fresh
-clone even with TextTest not installed:
-1. check the tools the tests need are on PATH (`uv`, and e.g. `ffmpeg`), with a clear message if not;
-2. `uv sync` (creates `.venv` in a new clone, installs dev dependencies such as CaptureMock);
-3. run `texttestc -d <repo>/tests -a <app> -con` plus any arguments it was given, with
-   `stdin=subprocess.DEVNULL`, using `shutil.which("texttestc")` or else `uvx --from texttest
-   texttestc`;
-4. exit with TextTest's exit code, except exit non-zero if the output says "Rejected Application"
-   (on stderr, so capture both streams).
+A `build_and_test.py` at the repo root does the steps in SKILL.md ("One command to build and
+test"), using only Python's standard library so it works in a fresh clone even with TextTest not
+installed. The Python parts:
+- the tools to check for include `uv`;
+- the build step is `uv sync` (creates `.venv` in a new clone, installs dev dependencies such as
+  CaptureMock);
+- run TextTest with `subprocess.run(..., stdin=subprocess.DEVNULL)`, capturing stderr as well as
+  stdout, and the command from `shutil.which("texttestc")` or else `uvx --from texttest texttestc`.
 
 Build every path from the script's own location (`Path(__file__).resolve().parent`).
 

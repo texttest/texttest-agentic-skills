@@ -83,9 +83,9 @@ tasks.register('texttest', Exec) {
 - For the GUI, run the same compile task first (`../gradlew classes`, `testClasses` or `testRig`),
   then `texttest -d src/test/texttest`. Compile again after every code change; TextTest runs whatever
   is in `build/`. Say which task in the config's comment and the README, as the tutorial does.
-- It doesn't check the output (stderr) for "Rejected Application" (see SKILL.md, "One command to
-  build and test"). A broken config or missing program still fails the build (texttestc exits 1), but a
-  selection that matches no tests passes it with nothing run.
+- It doesn't check whether anything ran (SKILL.md, "One command to build and test", step 4), so a
+  selection that matches no tests passes the build. A broken config or missing program still fails
+  it (texttestc exits 1).
 - To run the program by hand through Gradle with stdin (as a test does with `stdin.<app>`), the
   `application` plugin's `run` task needs `tasks.named('run') { standardInput = System.in }`; then
   `../gradlew -q run < sample_input.txt`. Files it writes then land in the project folder, not a

@@ -200,7 +200,7 @@ regenerate:*mocks
   that's compared and approved.
 - `discard_file:stdout`: the rig prints nothing worth checking; the service logs carry it.
 - `config.news.posix` overrides only `interpreter:${TEXTTEST_HOME}/venv/bin/python`. It's loaded
-  on macOS and Linux because of `home_operating_system:nt`; leave that line out and it never is.
+  on macOS and Linux because of `home_operating_system:nt` (texttest-versions).
 
 `capturemockrc.news`, as in texttest-mock-http, with more headers to ignore because Flask, CORS and
 tracing add them on the internal calls:

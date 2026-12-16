@@ -126,9 +126,9 @@ and in the project the suite runs:
   the rig project, which references the library anyway.
 - The `-d` path has its trailing slash trimmed: `NormalizeDirectory` adds one, and on Windows `"…\"`
   would escape the closing quote.
-- It doesn't check the output (stderr) for "Rejected Application" (see SKILL.md, "One command to
-  build and test"). A broken config or missing program still fails the build (texttestc exits 1), but a
-  selection that matches no tests passes it with nothing run.
+- It doesn't check whether anything ran (SKILL.md, "One command to build and test", step 4), so a
+  selection that matches no tests passes the build. A broken config or missing program still fails
+  it (texttestc exits 1).
 - For the GUI: `dotnet build`, then `texttest -d test/texttest`. Build again after every code change;
   TextTest runs whatever is in `artifacts`. Building in the IDE writes to the same `artifacts` folder,
   so that works too.

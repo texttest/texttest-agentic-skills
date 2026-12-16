@@ -52,11 +52,18 @@ Some versions are **implied**: TextTest adds them as base versions without a `-v
 
 - **The operating system.** With `home_operating_system:nt` in `config.<app>` (the results were
   approved on Windows), a run on macOS or Linux adds `posix`; with `home_operating_system:posix`, a
-  run on Windows adds `nt`. So `config.<app>.posix`, `environment.<app>.posix` and
-  `stdout.<app>.posix` are used on macOS/Linux, and nothing changes on Windows. This is not in the
-  4.5 docs (it's in `default/__init__.py`), and it's the only way `.posix`/`.nt` files are read
-  without `-v`. **A `.posix` file that seems ignored** almost always means `home_operating_system`
-  is missing or set to the OS you're on.
+  run on Windows adds `nt` (the names are Python's `os.name`). So `config.<app>.posix`,
+  `environment.<app>.posix`, `stdout.<app>.posix` and any `.posix` test data are used on
+  macOS/Linux, and nothing changes on Windows. This is not in the 4.5 docs (it's in
+  `default/__init__.py`), and it's the only way `.posix`/`.nt` files are read without `-v`.
+  - **A `.posix` file that seems ignored** almost always means `home_operating_system` is missing or
+    set to the OS you're on. And **don't remove the setting from a suite that has `.posix` or `.nt`
+    files**: they stop loading.
+  - **It doesn't change path separators** in the output: results approved on Windows that print
+    `<sandbox>\fish.txt` still fail on macOS with it set. That needs a filter (texttest-commandline,
+    "Filtering output that changes between runs").
+  - On the other OS it also passes files with no `run_dependent_text` through an empty filter,
+    presumably to normalise line endings (from the source).
 - **`-rectraffic 1`** adds `rectraffic` (texttest-setup-capturemock); `-rectraffic 2` and `3` don't.
   Recording a GUI use case adds `recusecase`.
 

@@ -294,16 +294,9 @@ Common filters:
 the first group of the regex, so `stdout:(process_id)=\d+{REPLACE \1=<pid>}` keeps the word and hides
 the number, and `stdout:(running at ).*${REPLACE \1<date>}` keeps everything before the date.
 
-**`home_operating_system` doesn't fix paths, but it does load per-platform config.** Setting
-`home_operating_system:nt` (the results were approved on Windows) does not change separators in the
-output: the failure above still fails with it set. Use the `\\` filter for paths. What it does do:
-on any other OS, TextTest adds that OS's name (`posix` or `nt`, Python's `os.name`) as an implied
-base version, so `config.<app>.posix` (and any `*.posix` result or data file) is loaded on macOS and
-Linux without `-v`. That is how BeeFriendly and newsletter-microservices switch `venv/Scripts/` to
-`venv/bin/`. **Don't remove it from a suite that has `.posix` files**: they stop loading. For a suite
-approved on macOS/Linux, `home_operating_system:posix` plus `config.<app>.nt` works the same way on
-Windows. (It also passes files with no `run_dependent_text` through an empty filter, presumably to
-normalise line endings. The implied version isn't in the 4.5 docs; it's from `default/__init__.py`.)
+**`home_operating_system` doesn't fix paths**: the failure above still fails with it set. Use the
+`\\` filter. What the setting does do (load `config.<app>.posix` / `.nt` on the other OS) is in
+texttest-versions.
 
 Filters apply to one file stem each. When stderr also shows paths (e.g. error messages naming the
 input file), repeat the filters with `stderr:`. **A `*` key applies a filter to every file**,
@@ -422,11 +415,12 @@ Give the project one command that works on every platform, in a new or existing 
    not;
 2. build the program and any test rig, and install dependencies (in a new clone too);
 3. run `texttestc -d <the suite folder> -a <app> -con` plus any arguments it was given, **with stdin
-   empty**: otherwise the console asks "Approve?" for every failed test and waits;
-4. fail (exit non-zero) when TextTest does, and also when the output says "Rejected Application ...
-   no tests matching the selection criteria found": nothing ran, and TextTest exits 0 for that
-   (see texttest-running-tests). That line is on **stderr**, so check both streams. Other
-   rejections (a config error, a missing executable) already exit 1.
+   empty** (texttest-running-tests, "Never open a window, never wait at a prompt"). Where TextTest
+   may not be installed, fall back to `uvx --from texttest --with capturemock texttestc`
+   (texttest-install);
+4. exit with TextTest's exit code (0 when every test passed or failed only on a known bug), but also
+   fail when **nothing ran**, which TextTest exits 0 for: how to detect it is in
+   texttest-running-tests, "Check that the tests you meant actually ran".
 
 Use the project's own build tool where it has one, so the command is the one developers and CI
 already know: a `build_and_test.py` for Python, a Gradle task for Java (`./gradlew texttest`), an MSBuild target for C# (`dotnet build -t:TextTest`), a CTest test for C++ (`cmake --build` then `ctest`); see
@@ -504,8 +498,12 @@ How it behaves:
   `TEXTTEST_SANDBOX` and `TEXTTEST_SANDBOX_ROOT` (from the TextTest source).
 - The command is split on whitespace, so paths in it can't contain spaces.
 - Its stdout becomes `dump.<app>`. Its stderr goes to `framework_tmp/dump.collate_errs` in the kept
-  sandbox, not into the results, so look there when the printout is empty or missing.
+  sandbox, **not into the results, and isn't compared**. Look there when the printout is empty,
+  missing or ends early.
 - A failing script, or a missing file, shows up as a missing or changed `dump.<app>`, so the test fails.
+  But since the error itself is never compared, a printout cut short by a crash **can be approved,
+  and then pass, without anyone seeing the error** (html2ascii and xlsx2ascii both do this:
+  texttest-webgui, texttest-spreadsheet). Read a new printout to its end before approving it.
 
 What the printer should print is in **texttest-design**. For a printer of rendered videos, see **texttest-video-editing**; for web pages, **texttest-webgui**; for Excel files, **texttest-spreadsheet**.
 

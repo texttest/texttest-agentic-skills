@@ -215,9 +215,8 @@ Results approved on one platform will fail somewhere else at first. Sort each di
 - **Environment** (paths, addresses, CPU counts): filter. The most common one is the path separator
   just after the sandbox path, which `{INTERNAL writedir}` doesn't cover: a tutorial's sample
   solutions approved on Windows passed on macOS in every suite except the one that printed
-  `<sandbox>\fish.txt`, until `\\{REPLACE /}` was added. `home_operating_system` doesn't do this for
-  you; what it does is load `config.<app>.<os>` on the other OS (texttest-versions, "Versions TextTest adds by itself"),
-  which is the place for platform-specific settings such as interpreter paths.
+  `<sandbox>\fish.txt`, until `\\{REPLACE /}` was added. Platform-specific settings such as
+  interpreter paths go in a per-OS config (texttest-versions, "One suite on several platforms").
 - **Tool version** (e.g. two ffmpeg versions printing different warnings and pixel values one or two
   levels apart): filter, or make the printer coarser. Note the versions the test data was made with.
 - **A real difference in behaviour:** that's a bug, or something to discuss with the user.
@@ -226,12 +225,8 @@ Results approved on one platform will fail somewhere else at first. Sort each di
 here: differences there come from the printer's own tools, the rest from the program. Re-run that
 comparison after changing the printer: the target is no difference at all.
 
-Give the project **one build-and-test script** that works everywhere, e.g. Python with only the
-standard library: sync the environment, run `texttestc` with stdin closed (or it can wait at a prompt
-forever), fall back to `uvx --from texttest --with capturemock texttestc` when TextTest isn't
-installed, and exit with TextTest's exit code (0 when all passed or failed only on known bugs), and non-zero
-when the output says "Rejected Application", which is on stderr (texttest-ci). Then a new clone on any
-platform is one command away from a test run.
+Give the project **one build-and-test command** that works everywhere (texttest-commandline, "One
+command to build and test"). Then a new clone on any platform is one command away from a test run.
 
 ## Reading a set of failures
 

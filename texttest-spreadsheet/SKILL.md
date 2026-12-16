@@ -72,8 +72,7 @@ theme and indexed colours, and loses a font colour equal to the default one (e.g
 `Calibri 14 (bold,FF000000)` becomes `Calibri 14 (bold)` when the default font is `FF000000`).
 Check the changes are only these, then approve. The rest of the output, the grid itself, is
 unchanged (checked on macOS with uitext 1.4.0 and openpyxl 3.1). Without the wrapper, a crash leaves the result
-empty or cut short; the traceback is in `framework_tmp/<stem>.collate_errs` in the kept sandbox
-(`-keeptmp`).
+empty or cut short (see "Troubleshooting").
 
 ## What the printout looks like
 
@@ -165,8 +164,9 @@ Know these before approving, and check the file in Excel the first time:
 
 - **The result file is missing**: the program didn't write (or change) the file, or the path in
   `[collate_file]` is wrong. Look in the kept sandbox.
-- **The result is empty or stops partway**: the printer crashed; see
-  `framework_tmp/<stem>.collate_errs`. Most likely a problem in the table above, without the wrapper.
+- **The result is empty or stops partway**: the printer crashed; its traceback is in
+  `framework_tmp/<stem>.collate_errs` in the kept sandbox (texttest-commandline). Most likely a
+  problem in the table above, without the wrapper.
 - **`ModuleNotFoundError`** for `openpyxl` or `selenium`: install them in the venv the collate script
   runs with (see Install).
 - **Every starred cell differs**: style numbering moved (see "Keeping it stable").

@@ -1,6 +1,6 @@
 ---
 name: texttest-running-tests
-description: Run a project's TextTest (texttest.org) tests as an agent - finding the suite and the right command, choosing which tests to run, reading the results and diffs, sorting failures into right, wrong and not-yours-to-decide, approving only within the user's policy, and reporting to the user. Use whenever you run texttest, check that a change didn't break the approval tests, investigate failed TextTest tests, or are asked to approve results. For designing new tests, see texttest-design.
+description: Run a project's TextTest (texttest.org) tests as an agent - finding the suite and the right command, choosing which tests to run, reading the results and diffs, sorting failures into right, wrong and not-yours-to-decide, approving only within the user's policy, and reporting to the user. Also what TextTest does when nothing ran ("Rejected Application", exit 0), parallel runs and tests that clash, and hanging tests (kill_timeout). Use whenever you run texttest, check that a change didn't break the approval tests, investigate failed TextTest tests, are asked to approve results, write a script or build task that runs texttestc, or when tests pass alone but fail in a full run. For designing new tests, see texttest-design.
 ---
 
 # Running TextTest tests and reporting the results
@@ -57,7 +57,9 @@ closes it. So:
   `View details(v), Approve(a) or continue(any other key)?`. If stdin stays open (e.g. piping its
   output into `tail` or `head`), it waits forever. In Git Bash use `< /dev/null`, which answers
   "continue" to every prompt. In `cmd` use `< NUL`. In PowerShell, run it through the Bash tool, or
-  through `cmd /c "texttestc ... < NUL"`.
+  through `cmd /c "texttestc ... < NUL"` (or pipe `$null` into it; not checked).
+  The same goes for any script or build tool that runs `texttestc` for you: it must give it empty
+  stdin.
 - **Don't answer `v` to see a diff.** It also opens the `diff_program` from the user's personal
   config (e.g. Meld) in a window. It also cuts the diff off after 30 lines (`lines_of_text_difference`).
   Read the diff from the kept sandbox instead (see "Reading the differences").
@@ -155,34 +157,59 @@ Selection options (TextTest runs only the tests that match **all** of them):
   (texttest-ci).
 
 Other options worth knowing:
-- **`-stop`** cancels the rest of the run after the first failure, but **only with `-l`** (run one
-  test at a time): by default tests run in parallel and are all submitted at once, so `-stop` alone
-  stops nothing (checked on macOS).
-- **`-l`** runs the tests one at a time. Slower; use it when tests interfere with each other, or to
-  read the output of one at a time.
+- **`-l`** (one test at a time) and **`-stop`** (stop at the first failure): see "Tests run in
+  parallel".
 - **`kill_timeout:<seconds>`** in the config kills a test after that much wall-clock time. The
   default, 0, never does, so a program that hangs (waits for input, a server that never answers)
-  holds the run forever. Suggest it to the user for suites with servers or networks.
+  holds the run forever. A killed test is reported as `... were terminated before completion
+  (TIMEOUT)`, counted as `Incomplete` in a batch summary, and fails the run (exit 1). Suggest it to
+  the user for suites with servers or networks, set a few times longer than the slowest test.
 - **`-c <folder>`** sets the checkout, `$TEXTTEST_CHECKOUT`, for configs that find the program
   through it (`executable:${TEXTTEST_CHECKOUT}/build/...`), so one suite can test another clone.
 - **`-vanilla`** ignores the personal config (`~/.texttest/config`) and the site config, e.g. to
   check a failure isn't caused by someone's local settings; `-vanilla personal` or `-vanilla site`
   ignores just one. Careful on Windows: the personal config is where
-  `capturemock_path` usually is, so CaptureMock tests may then fail for that reason alone.
+  `capturemock_path` usually is (texttest-install), so CaptureMock tests may then fail for that
+  reason alone.
 - **`-v <version>`**: run a version (`config.<app>.<version>`), e.g. `-v mssql` to run the database
   tests against SQL Server, or `-v sh` for the shell version of petstore.
 - **`-cp <n>`**: run each selected test n times. Use it to check whether a failure is flaky.
 
-**Check that the tests you meant actually ran.** A selection that matches nothing, or a
-`testsuite.<app>` that names only missing folders, prints
-`Rejected Application ... no tests matching the selection criteria found` on stderr and **exits 0**. Count the
-`succeeded` / `FAILED` lines, and compare the time taken with what the suite normally takes. A
-"pass" in one second for a suite that starts services means nothing ran.
+## Check that the tests you meant actually ran
+
+A selection that matches nothing, or a `testsuite.<app>` that names only missing folders, prints
+`Rejected Application ... no tests matching the selection criteria found` and **exits 0**, as if
+everything passed. That line is on **stderr**. Other rejections (a config error, an absolute
+`executable` that doesn't exist) print a `Rejected Application ...` line too, but exit 1.
+
+- **When you run the tests:** count the `succeeded` / `FAILED` lines, and compare the time taken
+  with what the suite normally takes. A "pass" in one second for a suite that starts services means
+  nothing ran.
+- **In a script, build task or CI step that runs TextTest:** capture both streams (`2>&1`) and fail
+  when the output contains `Rejected Application`, as well as when TextTest's exit code isn't 0.
+  Checking stdout alone never sees the line. In batch mode, failing when there's **no** `Tests Run:`
+  line also works: when nothing runs there's no summary at all.
+
+## Tests run in parallel
+
+On a multi-core machine TextTest runs tests **in parallel by default**, one per core, on "local
+queues". So tests that share anything fixed (a port, a file outside the sandbox, a database, the
+services behind a GUI) can get in each other's way. **A test that passes alone but fails in a full
+run** usually has this problem, and `-l` (one at a time) confirms it. A different core count or
+speed only changes which tests happen to overlap, which is why it often shows first on another
+machine or on CI.
+
+- Fix the sharing: free ports for each test, files in the sandbox, a private database per test.
+- Or limit the parallelism: `queue_system_max_capacity:<n>` in the config runs at most n tests at
+  once (from the source), and `-l` runs one at a time. Slower; also useful to read the output of one
+  test at a time.
+- **`-stop`** cancels the rest of the run after the first failure, but **only with `-l`**: by default
+  the tests are all submitted at once, so `-stop` alone stops nothing (checked on macOS).
 
 ## Reading the results
 
-Each test prints one line when it finishes, in the order they finish. On a multi-core machine
-TextTest runs tests in parallel on local queues by default, and first prints a `Q: Submitting ...` line per test, and prefixes each result with
+Each test prints one line when it finishes, in the order they finish. When the tests run in parallel
+(above), TextTest first prints a `Q: Submitting ...` line per test, and prefixes each result with
 `S:`. A run of the VendingMachineService suite:
 ```
 Using local queues for Application Vending Machine
