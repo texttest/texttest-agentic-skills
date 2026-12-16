@@ -77,8 +77,10 @@ separate process gets the same path, since it starts in the sandbox too.
 
 ## Dialect points
 
-- Column types are loose: SQLite stores what it's given. Dates written by SQLAlchemy are stored as
-  ISO strings, and come out that way in the results.
+- Column types are loose: SQLite stores what it's given, and dbtext returns the stored text
+  unchanged (no conversion to Python dates). A datetime written by SQLAlchemy comes out as
+  `"2022-08-06 14:30:00.000000"`, with a space, not the `T` the pyodbc databases give: write the
+  starting data that way.
 - String comparison is case-sensitive by default (`COLLATE BINARY`); `COLLATE NOCASE` on a column
   makes it behave like SQL Server's and MySQL's defaults.
 - Foreign keys aren't enforced unless the program runs `PRAGMA foreign_keys = ON`, so starting data
@@ -93,7 +95,8 @@ separate process gets the same path, since it starts in the sandbox too.
   catches `pyodbc` exceptions even for SQLite, so without `pyodbc` installed any failure while
   creating or loading turns into this `NameError`. Read the exception *above* it in the traceback
   ("During handling of the above exception...") for the real error. Installing `pyodbc` (it needs no
-  ODBC driver to import) gives the usual message instead. It also means a foreign-key failure on
+  ODBC driver to import) gives the usual message instead; on macOS and Linux it does need the
+  unixODBC library, see [sqlserver.md](sqlserver.md). It also means a foreign-key failure on
   SQLite (`sqlite3.IntegrityError`) is never retried; that only matters with
   `PRAGMA foreign_keys = ON` in the schema.
 - **New rows are reported as updated, or nothing is ever deleted**: the `get_primary_key_columns`

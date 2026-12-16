@@ -165,8 +165,9 @@ Other options worth knowing:
   holds the run forever. Suggest it to the user for suites with servers or networks.
 - **`-c <folder>`** sets the checkout, `$TEXTTEST_CHECKOUT`, for configs that find the program
   through it (`executable:${TEXTTEST_CHECKOUT}/build/...`), so one suite can test another clone.
-- **`-vanilla`** ignores the personal config (`~/.texttest/config`), e.g. to check a failure isn't
-  caused by someone's local settings. Careful on Windows: the personal config is where
+- **`-vanilla`** ignores the personal config (`~/.texttest/config`) and the site config, e.g. to
+  check a failure isn't caused by someone's local settings; `-vanilla personal` or `-vanilla site`
+  ignores just one. Careful on Windows: the personal config is where
   `capturemock_path` usually is, so CaptureMock tests may then fail for that reason alone.
 - **`-v <version>`**: run a version (`config.<app>.<version>`), e.g. `-v mssql` to run the database
   tests against SQL Server, or `-v sh` for the shell version of petstore.
@@ -174,14 +175,14 @@ Other options worth knowing:
 
 **Check that the tests you meant actually ran.** A selection that matches nothing, or a
 `testsuite.<app>` that names only missing folders, prints
-`Rejected Application ... no tests matching the selection criteria found` and **exits 0**. Count the
+`Rejected Application ... no tests matching the selection criteria found` on stderr and **exits 0**. Count the
 `succeeded` / `FAILED` lines, and compare the time taken with what the suite normally takes. A
 "pass" in one second for a suite that starts services means nothing ran.
 
 ## Reading the results
 
 Each test prints one line when it finishes, in the order they finish. On a multi-core machine
-TextTest runs tests in parallel on local queues by default, and first prints a `Q: Submitting ...` line per test, and prefix each result with
+TextTest runs tests in parallel on local queues by default, and first prints a `Q: Submitting ...` line per test, and prefixes each result with
 `S:`. A run of the VendingMachineService suite:
 ```
 Using local queues for Application Vending Machine

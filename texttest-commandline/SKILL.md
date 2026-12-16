@@ -336,9 +336,12 @@ than filtering them away, give a tolerance. `[floating_point_tolerance]` `stdout
 floating-point numbers as equal when they differ by at most 0.01 (absolute);
 `[relative_float_tolerance]` `stdout:0.01` allows 1%. TextTest compares the two numbers itself, after
 the other filters, so the approved file keeps its value and a bigger change still fails (checked:
-`1.005` against an approved `1.000` passes with 0.01, `1.05` fails). It works on a line diff, so the
-numbers must be at the same place on the same line; `[floating_point_split]` gives the separator
-when numbers are glued to other text.
+`1.005` against an approved `1.000` passes with 0.01, `1.05` fails). The relative tolerance is
+measured against the approved value. It compares line *n* of the approved file with line *n* of the
+new one, not a real diff, so the numbers must be at the same place on the same line, and **when a
+line is added or removed, the tolerance stops applying to every line after it**: their numbers show
+as differences too (from the source). `[floating_point_split]` gives the separator when numbers are
+glued to other text.
 
 **More than one line, or part of a line** (from the 4.5 filter syntax, not all tried here):
 - `<pattern>{LINES 3}` removes the matching line and the 2 after it; `{PREVLINES 2}` the 2 before.
@@ -422,8 +425,8 @@ Give the project one command that works on every platform, in a new or existing 
    empty**: otherwise the console asks "Approve?" for every failed test and waits;
 4. fail (exit non-zero) when TextTest does, and also when the output says "Rejected Application ...
    no tests matching the selection criteria found": nothing ran, and TextTest exits 0 for that
-   (see texttest-running-tests). Other rejections (a config error, a missing executable) already
-   exit 1.
+   (see texttest-running-tests). That line is on **stderr**, so check both streams. Other
+   rejections (a config error, a missing executable) already exit 1.
 
 Use the project's own build tool where it has one, so the command is the one developers and CI
 already know: a `build_and_test.py` for Python, a Gradle task for Java (`./gradlew texttest`), an MSBuild target for C# (`dotnet build -t:TextTest`), a CTest test for C++ (`cmake --build` then `ctest`); see

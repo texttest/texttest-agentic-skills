@@ -55,19 +55,16 @@ record_for_client = true
 ignore_http_headers = ETag,X-Powered-By,Origin,Accept-Encoding,Accept-Language
 ```
 - `ignore_http_headers` leaves those request headers out of the recording. CaptureMock (2.11) already
-  leaves out the ones browsers set by themselves (`Origin`, `Accept-Encoding`, `Cookie`, `Host`,
-  `User-Agent`, `Referer`, `Content-Length`, ...), so listing those is harmless but unnecessary; add
-  only what's left that varies (`Accept-Language`, `ETag`, tracing ids).
+  leaves out `Host`, `User-Agent`, `Content-Length`, `Date`, `Origin`, `Accept-Encoding`, `Referer`,
+  cookies, `Sec-*`, `Proxy-*`, `X-Forwarded-*` and the other browser-controlled headers, so listing
+  those is harmless but unnecessary. Add any header your service or client sends that changes
+  between runs (`Accept-Language`, `ETag`, ids, dates, tracing ids).
 - `server_protocol = http` switches TextTest and CaptureMock into client-server mode. With it there
   is no mixed mode: `-rectraffic 0` replays, `1` records, and `2` reaches the rig as
   `TEXTTEST_CAPTUREMOCK_MODE=3` ("disabled"). What "disabled" does is up to the rig; the vending
   machine rig doesn't look, and replays anyway.
 - `record_for_client = true` records from the client's side, so the recording can be replayed *as
   the client*. This is what makes the service the thing under test.
-- `ignore_http_headers` leaves out headers that differ by browser or run. CaptureMock already leaves
-  out `Host`, `User-Agent`, `Content-Length`, `Date`, cookies, `Sec-*`, `Proxy-*`, `X-Forwarded-*` and
-  the other browser-controlled headers. Add any header your service or client sends that changes
-  between runs (ids, dates, `ETag`).
 
 `config.<app>`:
 ```

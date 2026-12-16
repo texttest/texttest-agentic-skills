@@ -148,7 +148,9 @@ Points that matter:
   tests that have a `usecase.<app>` file**, and BeeFriendly's tests have `use_case.py` instead, so
   `-delay` alone does nothing there. Set the variable yourself for one run (`USECASE_REPLAY_DELAY=1
   texttestc ...`), or give the tests an empty `usecase.<app>` file if `-delay` should work. (From
-  `default/sandbox.py`; not tried.)
+  `default/sandbox.py`; not tried.) On Windows these aren't quite the same: only `-delay` stops
+  TextTest starting the test with hidden windows (`virtual_display_hide_windows` defaults to true).
+  Chrome is started by chromedriver, so it's probably unaffected, but check that the browser shows.
   (BeeFriendly's rig doesn't pause between steps; uitext's helpers, below, sleep that long before
   each action.)
 - **Fix the window size, in both modes.** BeeFriendly's rig sets none when headless (Chrome's
@@ -189,7 +191,7 @@ interpreter:${TEXTTEST_HOME}/venv/bin/python
 ```
 
 - **`home_operating_system:nt`** is what makes `config.bee.posix` load on macOS and Linux (the OS
-  name becomes an implied version; texttest-commandline, "Filtering output that changes between runs"). Without
+  name becomes an implied version; texttest-versions, "Versions TextTest adds by itself"). Without
   it the `.posix` file is never read and the Windows paths are used everywhere.
 - **The wildcard pair** makes every `<name>_page.html` the rig writes into a result file
   `<name>_page.<app>`, so adding a checkpoint needs no config change.

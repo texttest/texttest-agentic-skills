@@ -49,7 +49,7 @@ A collection file is a plain JSON list:
 - An `_id` that is a valid ObjectId string is inserted as an `ObjectId`; any other string `_id` stays
   a string. **A number as `_id` crashes `create()`** with a `TypeError` (dbtext only catches
   `InvalidId`), so write numeric ids as strings (`"_id": "7"`). Give every document an `_id`: changes
-  are worked out by matching `_id`s.
+  are worked out by matching `_id`s. `"_id": null` gets a new ObjectId on every run.
 - A collection file with invalid JSON is skipped with a warning on stderr
   (`WARNING: DbText found invalid json in MongoDB data file at ...`), so the test fails on stderr
   rather than silently running with less data.
@@ -121,8 +121,8 @@ Bank: [
 ]
 ```
 
-**Generated ids are replaced** in `created` files: an ObjectId (or a non-numeric string, or a very
-large number) becomes `<COLLECTION>_ID_<n>`, e.g. `ORDERS_ID_1`, and other fields in those created
+**Generated ids are replaced** in `created` files: an ObjectId (or a non-numeric string, or a
+numeric *string* over 1,000,000; a number `_id` is never replaced, however large) becomes `<COLLECTION>_ID_<n>`, e.g. `ORDERS_ID_1`, and other fields in those created
 documents that held the same id are replaced too, but only **top-level fields holding the id as a
 string**. A reference stored as an `ObjectId`, inside a sub-document or in an array, or in an
 `updated` document, keeps the raw id, which changes every run: filter it, or store references as
@@ -145,7 +145,8 @@ bookings: [
   (above). Install MongoDB Community Server in the default location.
 - **The test hangs in `create()`**: `mongod` exited before it was ready; see `setup_succeeded()`
   above.
-- **`TypeError: id must be an instance of (str, bytes, ObjectId)`** from `create()`: a numeric `_id`
+- **`TypeError: id must be an instance of (bytes, str, ObjectId), not <class 'int'>`** (bson 4.20)
+  from `create()`: a numeric `_id`
   in the starting data.
 - **"Failed to start mongodb" / `Database was not primary even after waiting 60 seconds`**: `mongod`
   started but wasn't ready. Run with `-keeptmp` and look in the sandbox (`ttdb_<pid>/`); try starting

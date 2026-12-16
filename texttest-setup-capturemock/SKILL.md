@@ -132,8 +132,9 @@ This means the run made **no** intercepted calls, so CaptureMock wasn't there, a
 was used. **Don't approve it: approving deletes the recording.** Usual causes:
 - Python interception: the program ran in a Python that can't import CaptureMock (e.g. the
   `interpreter:` line was removed from the config). See texttest-mock-python.
-- The rc file isn't in the test's folder or any folder above it, its name lacks the `.<app>` suffix,
-  or `import_config_file:capturemock_config` is missing.
+- The rc file isn't in the test's folder or any folder above it, its name has a suffix for another
+  application or for a version that isn't being run (a plain `capturemockrc` with no suffix is
+  found), or `import_config_file:capturemock_config` is missing.
 - The program stopped calling the dependency. Then the deletion may be right, but check why first.
 
 ## Mixed mode: add an intercept to tests already recorded

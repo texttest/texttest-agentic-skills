@@ -15,7 +15,7 @@ Leaving it unset helps on Windows, where `py -3` is the launcher that's reliably
 help on macOS/Linux: the guess there is plain `python`, so it fails on a machine with only `python3`
 on PATH, exactly as `interpreter:python` (the tutorial's `hello_world` and `log_dump`) does. For a
 suite that must run everywhere, give a venv's interpreter, with the POSIX path in
-`config.<app>.posix` (SKILL.md, "Filtering output that changes between runs", on `home_operating_system`), or run through uv (below).
+`config.<app>.posix` (texttest-versions, "Versions TextTest adds by itself", on `home_operating_system`), or run through uv (below).
 
 **A project with dependencies: run it through uv.**
 ```
@@ -93,7 +93,8 @@ clone even with TextTest not installed:
 3. run `texttestc -d <repo>/tests -a <app> -con` plus any arguments it was given, with
    `stdin=subprocess.DEVNULL`, using `shutil.which("texttestc")` or else `uvx --from texttest
    texttestc`;
-4. exit with TextTest's exit code, except exit non-zero if the output says "Rejected Application".
+4. exit with TextTest's exit code, except exit non-zero if the output says "Rejected Application"
+   (on stderr, so capture both streams).
 
 Build every path from the script's own location (`Path(__file__).resolve().parent`).
 

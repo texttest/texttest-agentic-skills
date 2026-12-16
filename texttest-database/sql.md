@@ -36,14 +36,18 @@ A table file is a JSON list of rows, column names as keys:
   program expects.
 - Explicit values for auto-numbered key columns are fine: SQLite accepts them, and on SQL Server
   dbtext retries the insert with `IDENTITY_INSERT` on.
-- **Write every column in every row, in the same order.** dbtext compares a row as a whole: a row
-  that leaves out a nullable column comes back from the database with it as `null`, so it differs
-  from the starting row and is reported as **updated** on every run, even untouched. And the insert
-  takes its column list from the *first* row and the values from each row in its own order, so a row
-  with its keys in a different order puts values in the wrong columns (or fails to insert).
-- Use `null` for NULL. Dates and datetimes come out in the results as Python's ISO strings: dates as
-  `"2022-08-06"`, datetimes with a `T`, `"2022-08-06T14:30:00"`. Write them exactly that way in the
-  starting data, or the row shows as updated.
+- **Write every column in every row, in the same order.** dbtext compares a row as a whole, and
+  the insert takes its column list from the *first* row and the values from each row in its own
+  order. So when *every* row leaves out a nullable column, it comes back from the database as
+  `null`, differs from the starting row, and is reported as **updated** on every run, even
+  untouched. When only a later row leaves it out, the load fails ("Incorrect number of bindings
+  supplied" on SQLite). And a row with its keys in a different order puts values in the wrong
+  columns (or fails to insert).
+- Use `null` for NULL. Write dates and datetimes in the starting data exactly as the database
+  returns them, or the row shows as updated. Through pyodbc (SQL Server, MySQL) they come out as
+  Python's ISO strings: dates as `"2022-08-06"`, datetimes with a `T`, `"2022-08-06T14:30:00"`.
+  SQLite returns the stored text unchanged instead, e.g. `"2022-08-06 14:30:00.000000"` for a
+  datetime written through SQLAlchemy (see [sqlite.md](sqlite.md)).
 
 The SQL file is read like this:
 - lines starting `--`, blank lines and any line *containing* `USE [` are skipped, and so are lines

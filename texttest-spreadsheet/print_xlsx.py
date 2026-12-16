@@ -18,7 +18,8 @@ def color_text(color):
         tint = getattr(color, "tint", 0) or 0
         return f"theme {color.theme}" + (f" tint {tint:g}" if tint else "")
     if kind == "indexed":
-        return f"indexed {color.indexed}"
+        # 64 is the "automatic" (system foreground) colour Excel puts on most borders: no colour
+        return f"indexed {color.indexed}" if color.indexed != 64 else None
     rgb = getattr(color, "rgb", None)
     return rgb if isinstance(rgb, str) and rgb != "00000000" else None
 
@@ -52,7 +53,8 @@ def style_description(self, cell):
     for side_name in ("top", "bottom", "left", "right", "diagonal"):
         side = getattr(cell.border, side_name, None)
         if side is not None and side.style:
-            sides.append(side_name + " " + side.style + (color_text(side.color) or ""))
+            colour = color_text(side.color)
+            sides.append(side_name + " " + side.style + (" " + colour if colour else ""))
     if sides:
         parts.append("border " + " + ".join(sides))
     if cell.number_format != "General":

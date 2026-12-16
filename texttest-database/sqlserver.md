@@ -22,7 +22,11 @@ The machine needs:
 - **`dbtext` and `pyodbc`** in the rig's Python (in `pyproject.toml`:
   `"pyodbc>=5 ; sys_platform == 'win32'"` keeps it out of other platforms' environments). SQLite
   runs without it, but then its errors appear as `NameError: name 'pyodbc' is not defined` (see
-  [sqlite.md](sqlite.md), "Troubleshooting"); install it everywhere if that gets in the way.
+  [sqlite.md](sqlite.md), "Troubleshooting"); install it everywhere if that gets in the way. On
+  macOS and Linux, pyodbc also needs the **unixODBC** library (`brew install unixodbc`,
+  `apt install unixodbc`). Without it, importing pyodbc raises `ImportError`, which dbtext doesn't
+  catch (it catches only `ModuleNotFoundError`), so `import dbtext` itself fails, even for SQLite or
+  MongoDB. (From pyodbc's packaging; not tried.)
 
 The rig can't install these, so check them before the first run and tell the user what's missing.
 tutorial_database's `build_and_run.py --mssql` does these checks before starting TextTest.
@@ -70,7 +74,8 @@ class MssqlTestDB(dbtext.MSSQL_DBText):
   password)` sets `UID`/`PWD`. Take the password from the environment, never the test files. Call it
   **before constructing** the object (the constructor connects to `master` straight away), and note
   that the string it makes has no `TrustServerCertificate=yes;`, so with ODBC Driver 18 against a
-  local server add it: `cls.connectionStringTemplate += "TrustServerCertificate=yes;"`, or build the
+  local server add it: `MSSQL_DBText.connectionStringTemplate += "TrustServerCertificate=yes;"`
+  (`cls.` only inside a classmethod), or build the
   string in `make_connection_string_template` as above.
 - The template is worked out once per process and cached on the class.
 - `get_connection_string()` gives the test database's ODBC string: pass it to a program using

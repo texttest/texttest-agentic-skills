@@ -60,15 +60,18 @@ upgrading uitext: these are worth reporting to [texttest/uitext](https://github.
 |---|---|---|
 | A font with no name or colour, a border with an unset side (openpyxl's `Font(bold=True)`, `Border(top=Side(style="thin"))`). A solid fill with no colour is fine | `AttributeError: 'NoneType' object has no attribute 'rgb'` / `'style'`, or `TypeError` on the font name, while printing the style legend | describes the style itself, with `None` checks |
 | A gradient fill (`GradientFill`) | `AttributeError: 'GradientFill' object has no attribute 'start_color'` | `fill gradient linear (00FF0000 -> 000000FF)` |
-| Theme and indexed colours (what Excel's palette and most templates use) | left out of the legend without a word: a cell changed from one theme colour to another prints the same | `theme 4`, `theme 4 tint -0.25`, `indexed 10` (a font colour equal to the workbook's default font colour is still left out) |
+| Theme and indexed colours (what Excel's palette and most templates use) | left out of the legend without a word: a cell changed from one theme colour to another prints the same | `theme 4`, `theme 4 tint -0.25`, `indexed 10`. `indexed 64` (Excel's "automatic", on most borders) is left out, and so is a font colour equal to the workbook's default font colour, even an RGB one bare xlsx2ascii prints |
 | A sheet with nothing in it | `ValueError: max() iterable argument is empty` | prints `(empty)` |
 | Characters outside the Windows code page (emoji, most non-European scripts) on Windows. `Bärbel` is fine: `ä` is in cp1252 | `UnicodeEncodeError: 'charmap' codec...`: stdout is the Windows code page when TextTest collects it | writes UTF-8 |
 | Several files on its command line | prints only the one whose name sorts last | prints each |
 | Number formats | not shown: `2.5` formatted `0.00` prints as `2.5`, and dates look unstyled | adds `format 0.00` to the style legend |
 
-The wrapper's output is otherwise identical to xlsx2ascii's (the theme colours and gradients above
-are the only additions to the legend, so results approved with bare xlsx2ascii change only where a
-workbook uses them; checked on macOS with uitext 1.4.0 and openpyxl 3.1). Without it, a crash leaves the result
+**Switching from bare xlsx2ascii to the wrapper means approving new results** for most real
+workbooks: the style legend gains `format ...` for every style with a number or date format, and
+theme and indexed colours, and loses a font colour equal to the default one (e.g. bare
+`Calibri 14 (bold,FF000000)` becomes `Calibri 14 (bold)` when the default font is `FF000000`).
+Check the changes are only these, then approve. The rest of the output, the grid itself, is
+unchanged (checked on macOS with uitext 1.4.0 and openpyxl 3.1). Without the wrapper, a crash leaves the result
 empty or cut short; the traceback is in `framework_tmp/<stem>.collate_errs` in the kept sandbox
 (`-keeptmp`).
 

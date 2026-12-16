@@ -22,11 +22,12 @@ macOS, on a small suite made for the purpose.
 |---|---|
 | `config.<app>.fast`, `environment.<app>.fast` (dictionaries) | read **as well as** `config.<app>`: its entries override or add to the general ones |
 | `testsuite.<app>.fast` (a list) | used **instead of** `testsuite.<app>` |
-| results (`stdout.<app>.fast`) and test-case files (`options`, `stdin`) | used **instead of** the plain file, where one exists |
+| results (`stdout.<app>.fast`) and `stdin.<app>.fast` | used **instead of** the plain file, where one exists |
+| `options.<app>.fast` | read **as well as** `options.<app>`, at every level, the version's last: a flag in both takes the version's value, the rest are kept. Start the file with `{CLEAR}` to replace the options instead (from the source) |
 | test data (`copy_test_path:data.txt` finds `data.txt.fast`) | the version's copy instead of the plain one, copied into the sandbox under the plain name |
 
-The search through the test hierarchy happens once per version, most specific version first, so a
-suite-level `environment.<app>.fast` beats a test-level `environment.<app>`.
+Files are ordered by version before level, and later ones win, so a suite-level
+`environment.<app>.fast` beats a test-level `environment.<app>`.
 
 **`base_version:slow`** in `config.<app>.fast` means `-v fast` also reads every `.slow` file (checked:
 `environment.<app>.slow` was applied). Use it to share settings between related versions.
@@ -56,8 +57,8 @@ Some versions are **implied**: TextTest adds them as base versions without a `-v
   4.5 docs (it's in `default/__init__.py`), and it's the only way `.posix`/`.nt` files are read
   without `-v`. **A `.posix` file that seems ignored** almost always means `home_operating_system`
   is missing or set to the OS you're on.
-- **`-rectraffic`** adds `rectraffic` (texttest-setup-capturemock), and recording a GUI use case adds
-  `recusecase`.
+- **`-rectraffic 1`** adds `rectraffic` (texttest-setup-capturemock); `-rectraffic 2` and `3` don't.
+  Recording a GUI use case adds `recusecase`.
 
 Implied versions don't appear in the run folder name or in the `VV test-case` lines, but they do
 appear in the approval prompt (below).
@@ -104,7 +105,9 @@ Versioned results are easy to create and hard to notice afterwards: a `stdout.<a
 to `stdout.<app>` does nothing but has to be maintained. Compare each versioned file with the file
 it overrides, and delete the ones that are identical (then rerun the version to check). The 4.5
 script for this, `-s comparetest.PrintObsoleteVersions`, crashed with a `FileNotFoundError` on a
-small suite here, so don't rely on it.
+small suite here. That's a TextTest bug: it expects a filtered copy of every versioned result file,
+but one is written only when the file has filters (or the OS isn't `home_operating_system`). So
+don't rely on it until that's fixed.
 
 ## Checkouts
 
