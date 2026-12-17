@@ -24,7 +24,7 @@ This file has what is common to every database. **Read the file for your databas
 | Any SQL database | | [sql.md](sql.md) (schema, primary keys, ids), then one of: | |
 | SQLite | `Sqlite3_DBText` | [sqlite.md](sqlite.md) | tutorial_database |
 | SQL Server (LocalDB, Express) | `MSSQL_DBText` | [sqlserver.md](sqlserver.md) | tutorial_database |
-| MySQL, MariaDB | `MySQL_DBText` | [mysql.md](mysql.md) | newsletter-microservices |
+| MySQL, MariaDB | `MySQL_DBText` | [mysql.md](mysql.md) | newsletter-microservices, spring-petclinic |
 
 dbtext also has `Postgres_DBText`, not covered yet (see "Known gaps").
 
@@ -41,10 +41,21 @@ dbtext also has `Postgres_DBText`, not covered yet (see "Known gaps").
   no test code, only a way to be given its database connection.
 - [texttest/newsletter-microservices](https://github.com/texttest/newsletter-microservices)
   (`texttest/`, app `news`): a Python service with a MySQL table, among other services.
+- [emilybache/spring-petclinic](https://github.com/emilybache/spring-petclinic/tree/main/src/test/texttest) (`src/test/texttest/gui`, app `gui`): a Spring Boot web
+  application tested in a browser (texttest-webgui), on H2 by default and on MariaDB with
+  `-v mariadb`. The rig creates the tables from the project's own `schema.sql` and loads the rows
+  with dbtext; see [mysql.md](mysql.md).
 - [texttest/tutorial_database](https://github.com/texttest/tutorial_database) (sample solutions on
   the `with_tests` branch): a student exercise with two Python programs, `birds_insects` (app
   `birds`, SQLAlchemy) and `customer_sync` (app `csync`, legacy code with hand-written SQL). The
   tests use SQLite by default and SQL Server with `-v mssql`, with the same expected results.
+
+**Which suite gets the database**: the one that runs the program the way its users do, so each
+test shows what the user saw and what was saved. For a service with an API that's the HTTP suite
+(texttest-mock-http), as in the examples above. For a web application that renders its pages on
+the server it's the browser suite (texttest-webgui): "add a pet" shows the page and the new row.
+Don't build an HTTP suite for such an application just to hang the database on it
+(texttest-design, "Choose the interface each suite tests through").
 
 ## The pieces
 

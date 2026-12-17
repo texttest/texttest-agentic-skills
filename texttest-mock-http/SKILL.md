@@ -1,6 +1,6 @@
 ---
 name: texttest-mock-http
-description: Test a web service or HTTP API (in any language - ASP.NET, Java, Node, Python) with TextTest by recording HTTP requests made against it once, through CaptureMock's HTTP proxy, and replaying them against the real service in every later run, comparing its responses. Use when the program under test is a server rather than a command line; when setting up server_protocol = http and record_for_client in capturemockrc; when writing the test rig that starts the service, records through the proxy (e.g. from Swagger UI) and replays with capturemock.replay_for_server; when reading, hand-writing or editing httpmocks files to make new tests. The general CaptureMock workflow is in texttest-setup-capturemock; a database behind the service is in texttest-database; several services calling each other are in texttest-microservices.
+description: Test a web service or HTTP API with TextTest by recording HTTP requests made against it once, through CaptureMock's HTTP proxy, and replaying them against the real service in every later run, comparing its responses. Use when the program under test is a server rather than a command line; when setting up  capturemockrc; when writing the test rig that starts the service, records through the proxy (e.g. from Swagger UI) and replays with capturemock.replay_for_server; when reading, hand-writing or editing httpmocks files to make new tests. For a webapp with server-side rendering of html use texttest-webgui. The general CaptureMock workflow is in texttest-setup-capturemock; a database behind the service is in texttest-database; several services calling each other are in texttest-microservices.
 ---
 
 # Test an HTTP service by recording and replaying requests
@@ -18,6 +18,27 @@ for recording (below).
 
 The general CaptureMock workflow (installing, `-rectraffic`, approving) is in
 **texttest-setup-capturemock**.
+
+## Is this the right skill?
+
+This skill is for a program whose **clients are other programs**: a REST or JSON API, a service
+behind a JavaScript front end or a mobile app, a service other services call. Its requests and
+responses are a contract, and the approved `httpmocks` reads as that contract: `GET /coins`
+answered with `[5,25,10]`. Signs: answers in JSON, XML or plain text, an OpenAPI/Swagger
+description (the examples here record from Swagger UI), status codes that mean something to the
+client.
+
+**It's the wrong skill for a server-rendered web application**, where every answer is a full
+HTML page for a browser and form posts are answered with redirects (Spring MVC with Thymeleaf,
+Django or Flask templates, Rails, ASP.NET MVC with Razor). Its HTTP traffic is just what the browser
+sends. Tests recorded from it are the browser tests in a less readable form (form-encoded POST
+bodies, cookies and redirects), and the responses are markup: an attribute added to a template for
+another reason fails every test, though no user sees it. Test it through its pages with
+**texttest-webgui**, and its rules with a test rig (texttest-design, "Choose the interface each
+suite tests through"). One JSON endpoint in such an application doesn't make it an API.
+
+Before setting up a suite, look at a few real responses (a browser's developer tools, or curl). If
+most of them are `text/html` pages, stop and use texttest-webgui.
 
 ## Worked example
 
@@ -185,6 +206,28 @@ for a signal instead.
 
 Then read the recording, and approve it with the rest (texttest-setup-capturemock). Check it for
 tokens, cookies or personal data before committing.
+
+### Recording a test again: CaptureMock 2.11 answers from the old recording
+
+With `-rectraffic 1` on a test that already has an `httpmocks` file, TextTest also passes the old
+file in `TEXTTEST_CAPTUREMOCK_REPLAY`. `start_server_from_texttest` hands the mode on as the string
+from the environment (`"1"`), and the proxy's start-up code (`server.py`: `if replayFile and mode !=
+config.RECORD`) compares it with the number `1`. The string never equals the number, so the proxy is
+given the old file to replay, and **answers requests from the old recording instead of passing them
+to the service**. The new recording then looks right but holds the old answers, so a change in the
+service never shows up. A test recorded for the first time isn't affected (there's no old file).
+
+Until it's fixed in CaptureMock, have the rig remove the variable before starting the proxy, once
+it has decided to record:
+```python
+if capturemock.texttest_is_recording():
+    # CaptureMock 2.11 would otherwise answer from the approved recording (see above)
+    os.environ.pop("TEXTTEST_CAPTUREMOCK_REPLAY", None)
+    capturemock_env = capturemock.start_server_from_texttest(url)
+```
+(Found on Spring PetClinic's HTTP suite, whose [`petclinic_rig.py`](https://github.com/emilybache/spring-petclinic/blob/9309c757b1e260c4c623ea3d1cb6dcbf37d83436/src/test/texttest/web/petclinic_rig.py)
+has the workaround, and confirmed in the 2.11 source. To check a rig, re-record
+a test after changing something in a response, and look for the change in the new recording.)
 
 ## Reading `httpmocks.<app>`
 

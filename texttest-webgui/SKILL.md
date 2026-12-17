@@ -1,6 +1,6 @@
 ---
 name: texttest-webgui
-description: Approval-test a web application through its HTML user interface with TextTest - a Python test rig drives a real browser with Selenium (headless by default), each test is a short use-case script of user actions, the rig saves the page's HTML at checkpoints, and html2ascii (from the uitext package) prints each page as ASCII art (headings, text, buttons, fields, dropdowns, checkboxes, tables, icons, dialogs) that TextTest compares. Use when testing a web front end (Vue, React, Angular, plain HTML) end to end with TextTest; when writing the rig, step definitions and use_case.py files; when setting up collate_file / collate_script for *_page.html; when tuning what html2ascii shows (--ignore, --icons, --modals, --show-invisible); when a page printout shows hidden elements, misses typed text or differs between runs; or when watching a test run slowly in a visible browser. The services behind the GUI are texttest-microservices / texttest-mock-http; printers in general are texttest-design.
+description: Approval-test a web application through its HTML user interface with TextTest - a Python test rig drives a real browser with Selenium (headless by default), each test is a short use-case script of user actions, the rig saves the page's HTML at checkpoints, and html2ascii prints each page as ASCII art that TextTest compares. Use when testing a web front end (Vue, React, Angular, plain HTML) end to end with TextTest, including a server-rendered web application (Spring MVC/Thymeleaf, Django, Rails, ASP.NET MVC); when writing the rig, step definitions and use_case.py files; when setting up collate_file / collate_script for *_page.html; when tuning what html2ascii shows (--ignore, --icons, --modals, --show-invisible); when a page printout shows hidden elements, misses typed text or differs between runs; or when watching a test run slowly in a visible browser. The services behind the GUI are texttest-microservices / texttest-mock-http; printers in general are texttest-design.
 ---
 
 # Test a web GUI by printing its pages as text
@@ -21,12 +21,26 @@ approach here:
 A person approves the first printout after looking at the real page; from then on any visible
 change to the page shows up as a readable diff.
 
+This is also the level to test a **server-rendered web application** at (Spring MVC with
+Thymeleaf, Django, Rails, ASP.NET MVC with Razor), where the server sends whole HTML pages and the
+browser is the only client. Don't test it by recording its HTTP traffic instead
+(texttest-mock-http): that's the same use cases written as form posts, with markup as the results
+(texttest-design, "Choose the interface each suite tests through"). "A server-rendered application:
+start it from the rig" below shows how the rig runs one.
+
 The general mechanics (config, `collate_file`/`collate_script`, running, approving) are in
 **texttest-commandline**; what a printer should and shouldn't show is in **texttest-design**. The
 services behind the GUI are **texttest-microservices** (several services) or **texttest-mock-http**
 (one).
 
-## Worked example
+## Worked examples
+
+[emilybache/spring-petclinic](https://github.com/emilybache/spring-petclinic/tree/main/src/test/texttest) (`src/test/texttest/gui`, app `gui`): Spring PetClinic, a
+Spring Boot application whose server renders Thymeleaf pages, with a rig that starts the
+application for each test and drives headless Edge. Eight tests: the welcome page, and use cases
+that find, add and fail to add owners and pets, book a visit, and open the error page. It also has
+a MariaDB version. See "A server-rendered
+application: start it from the rig" below.
 
 [texttest/BeeFriendly](https://github.com/texttest/BeeFriendly): a Vue.js front end
 (`bee-friendly-ui`, Vite dev server on `localhost:3000`) over several Python Flask services, with a
@@ -160,6 +174,11 @@ Points that matter:
   helpers do.
 - **Chrome and its driver** come from Selenium Manager: the first run downloads a matching Chrome for
   Testing if Chrome isn't installed, so that run is slower and needs the network.
+- **Edge works the same way** (tried with Edge 159 on Windows, Selenium 4.55): `webdriver.EdgeOptions()`
+  and `webdriver.Edge(...)`, the same `--headless=new` and `--window-size` arguments, and
+  `ms:loggingPrefs` instead of `goog:loggingPrefs` for the console log. Selenium Manager downloads
+  `msedgedriver`; Edge itself must be installed. Prefer the browser that's on the CI machines too:
+  GitHub's Linux runners have Chrome, not Edge.
 
 ## Saving pages and printing them
 
@@ -194,6 +213,9 @@ interpreter:${TEXTTEST_HOME}/venv/bin/python
   (texttest-versions, "Versions TextTest adds by itself").
 - **The wildcard pair** makes every `<name>_page.html` the rig writes into a result file
   `<name>_page.<app>`, so adding a checkpoint needs no config change.
+- **One config for every platform**: when the rig's packages are in a uv project, run html2ascii
+  with `uv run`, which finds the right script on each platform, so no `.posix` file is needed:
+  `*_page:uv run --quiet --project ${TEXTTEST_ROOT}/.. html2ascii` (tried on Windows only).
 - **html2ascii is a console script of the `uitext` package** (`pip install uitext`, here through
   `requirements.txt` into the venv). uitext declares no dependencies but imports Selenium on load,
   so install `selenium` too (the rig needs it anyway). The path differs between Windows (`Scripts/html2ascii.exe`)
@@ -284,7 +306,9 @@ html2ascii reads the HTML, and `driver.page_source` is the DOM serialised as mar
 lives only in the DOM's *properties*, not its attributes, is invisible to it:
 
 - **Text typed into a field is not printed.** `Newsletter/end_page.bee` still shows `Name: === ===`
-  after "Charles Darwin" was typed. html2ascii never prints an input's value, only its placeholder.
+  after "Charles Darwin" was typed. html2ascii never prints an input's value, only its placeholder:
+  not even a `value` attribute the server wrote into the HTML, as when a form comes back with
+  validation errors and the user's entries filled in (PetClinic's owner form).
 - **Ticked checkboxes and radio buttons print as unticked** (`[ ] Daisy` in `ScoreGarden` although
   Daisy was clicked), and a **dropdown prints all its options, not the one chosen**.
 - **Disabled buttons look like enabled ones.**
@@ -351,6 +375,57 @@ BeeFriendly doesn't use but a new suite can start from:
   Comparing these catches JavaScript errors the page doesn't show. BeeFriendly asks Chrome to keep
   the log (`goog:loggingPrefs`) but never reads it: a cheap improvement.
 
+## A server-rendered application: start it from the rig
+
+BeeFriendly's services are started by hand before the run. A single server-rendered application
+can be started by the rig itself, one per test, which makes the suite run with one command and the
+tests independent. [Spring PetClinic](https://github.com/emilybache/spring-petclinic/tree/main/src/test/texttest) does this: a Spring Boot jar with Thymeleaf pages and
+an in-memory H2 database. Its [`gui_rig.py`](https://github.com/emilybache/spring-petclinic/blob/main/src/test/texttest/gui/gui_rig.py) is the full version of the
+sketch below, [`petclinic_server.py`](https://github.com/emilybache/spring-petclinic/blob/main/src/test/texttest/gui/petclinic_server.py) starts and stops the jar, and
+[`step_definitions.py`](https://github.com/emilybache/spring-petclinic/blob/main/src/test/texttest/gui/step_definitions.py) has the steps.
+
+```python
+# gui_rig.py
+def main():
+    port = find_free_port()                      # bind to port 0, read the port, close
+    process = start_app(port)                    # java -jar build/libs/app.jar --server.port=<port>
+    try:                                         # ... and read its log until "Started ..."
+        step_definitions.setup(f"http://127.0.0.1:{port}")
+        try:
+            if os.path.isfile("use_case.py"):
+                exec(compile(open("use_case.py").read(), "use_case.py", "exec"), {})
+        finally:
+            step_definitions.close()             # saves end_page, quits the browser
+    finally:
+        stop_app(process)
+```
+
+- **Each test gets its own server and its own data**: a free port and a fresh in-memory database
+  loaded with the sample data. Tests that add owners or pets then can't see each other, and run in
+  parallel. Starting a Spring Boot jar took 10-15 seconds, so 8 tests took about a minute in
+  parallel.
+- **Start it from the build, not the build tool**: `java -jar` on the jar the build made before the
+  run, not `gradlew bootRun` in each test. Make the project's test command build first
+  (texttest-commandline, "One command to build and test").
+- **Wait for the application's "started" line** in its log before opening the browser, with a time
+  limit, and keep reading the log afterwards into a file in the sandbox (`app.log`), which isn't
+  compared but is where an error page's cause is. The same points as for a service in
+  texttest-mock-http, "The test rig".
+- **Pin the language twice**: the application's default (`-Duser.language=en` for Java) and the
+  browser's (`--lang=en-US` and the `intl.accept_languages` preference), since the server picks
+  the page's language from the browser's `Accept-Language`.
+- **A database version** (texttest-database) fits here: the rig creates a private database before
+  starting the application and dumps the rows afterwards, so "add a pet" shows the page *and* the
+  new row. PetClinic runs the same suite on H2 and, with `-v mariadb`, on MariaDB.
+- **Elements to find**: server templates often have ids only on form fields (Thymeleaf's
+  `th:field` gives each input `id="<field>"`). Add `data-test-id` to the buttons and links the
+  steps click, building the id from data for repeated ones (`th:data-test-id="|add-visit ${pet.name}|"`).
+- **The browser console reports an error page's status**: a page answered with a 500 gives
+  `SEVERE: <url> - Failed to load resource: the server responded with a status of 500`. If the
+  rig writes the console's warnings and errors to stderr, as PetClinic's does (filtering the
+  port out of the URL), a test of the error page gets that line as a result: approve it, as it
+  checks the status too.
+
 ## On CI, and in parallel
 
 **Headless Chrome needs no display**, so the rig above runs unchanged on a CI agent with no screen
@@ -403,10 +478,11 @@ and approve them all together (texttest-design: reading a set of failures).
 ## Known gaps
 
 Not yet covered by these skills. Find out what happens before relying on one:
-- Starting the front end and the services from the rig, so the GUI tests run without manual setup,
-  and recording the browser's calls to the back end with CaptureMock (uitext has
-  `add_capturemock_cookie` for a proxy that routes by cookie, not shown here).
+- Starting a separate front end (a Vite or webpack dev server) and several services from the rig,
+  so tests like BeeFriendly's run without manual setup, and recording the browser's calls to the
+  back end with CaptureMock (uitext has `add_capturemock_cookie` for a proxy that routes by cookie,
+  not shown here). A single server-rendered application is covered above.
 - Recording use cases by clicking in a browser rather than writing them.
-- Browsers other than Chrome in practice. (Running on CI without a display is covered above, but
-  not tried with BeeFriendly.)
+- Firefox and Safari in practice (Chrome and Edge are covered above), and Edge on Linux. (Running
+  on CI without a display is covered above, but not tried with BeeFriendly.)
 - Canvas, charts and maps, which have no text in the HTML.

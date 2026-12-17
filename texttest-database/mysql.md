@@ -80,7 +80,9 @@ finally:
   folder the data came from. `tables_dir` is passed explicitly because the default would be
   `usersdb_tables` (see [sql.md](sql.md)).
 - The SQL file is sent as one query unless `GO` lines split it; with several statements, put a `GO`
-  after each in case the ODBC connection runs only one statement per query.
+  after each. MySQL Connector/ODBC does refuse several statements in one query. To use a project's
+  own `schema.sql` unchanged instead (it has no `GO` lines), run it from the rig one statement at a
+  time, as below.
 - The program needs a way to be given the database name (here `USERS_DB_NAME`, read by
   `users/src/database.py`); the server, user and port stay the program's defaults.
 - **`drop()` in `finally`** (or use `with`). A database left by a crashed run stays on the server; it
@@ -97,6 +99,45 @@ finally:
   ```
 - `MySQL_DBText(..., ansi_sql_mode=True)` if the server runs in ANSI SQL mode; by default dbtext quotes
   names with backticks.
+
+## Foreign keys: dbtext's retry doesn't work with MySQL Connector/ODBC
+
+dbtext loads the table files in any order, and a table whose insert fails on a foreign key is
+retried after the others ([sql.md](sql.md)). It recognises that failure by catching
+`pyodbc.IntegrityError` (`base_odbc.py`, dbtext 2.3.1). MySQL Connector/ODBC reports it as a plain
+`pyodbc.Error` instead, so the first table loaded before the one it refers to (`pets.json` before
+`types.json`) stops the whole load. Seen with Connector/ODBC 26.10 and pyodbc 5.5.0, on MariaDB.
+
+Turn the checks off while loading instead, in a subclass (from Spring PetClinic's
+[`petclinic_mariadb.py`](https://github.com/emilybache/spring-petclinic/blob/main/src/test/texttest/gui/petclinic_mariadb.py)):
+```python
+class PetClinicTestDB(MySQL_DBText):
+    def read_tables_dir(self, connection, tables_dir):
+        # The foreign keys are only checked once every row is in (see above)
+        self.execute_setup_query(connection, "SET FOREIGN_KEY_CHECKS=0")
+        try:
+            super().read_tables_dir(connection, tables_dir)
+        finally:
+            self.execute_setup_query(connection, "SET FOREIGN_KEY_CHECKS=1")
+```
+The setting is per connection, so it doesn't affect the program, which then gets the database with
+its foreign keys in force. Rows that break a key aren't caught while loading: check the starting
+data by hand, or with a query after loading.
+
+The same rig ran the project's own schema file one statement at a time, since the driver refuses
+several in one query:
+```python
+with self.make_connection(self.database_name) as connection:
+    for statement in SCHEMA_FILE.read_text(encoding="utf-8").split(";"):
+        if statement.strip():
+            self.execute_setup_query(connection, statement)
+```
+That simple split only works if no statement has a `;` inside a string or a stored procedure.
+
+**If loading fails, don't dump the changes.** The rig's `dumpchanges` would compare an empty or
+half-loaded database with the starting files and report every starting row as deleted, burying the
+real error (in stderr) under a long, wrong result. Note that loading finished, and skip the dump if
+it didn't.
 
 ## Not yet checked
 

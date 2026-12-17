@@ -142,6 +142,11 @@ area, run just the tests for it, to get answers faster.
 Selection options (TextTest runs only the tests that match **all** of them):
 - **`-t <text>`**: test names containing the text. It is a regular expression, so `-t '^Add'` or
   `-t 'five_for_y'` work. Commas separate alternatives: `-t GetCoins,InsertCoin`.
+  **It matches anywhere in the name**, so `-t add_owner` also selects `add_owner_with_errors`.
+  To pick exactly one test, anchor it: `-t '^add_owner$'`, or several: `-t '^(add_owner|find_owner)$'`.
+  An extra test isn't just slower: a CaptureMock test that has no recording yet starts recording
+  when selected, and may wait for a person to make requests (texttest-mock-http). Check the
+  `Submitting ... test-case` lines for what was really selected.
 - **`-ts <text>`**: the test's path from the root contains the text, e.g. `-ts publish` for every test
   in the `publish` suite. `-ts publish -t publish_advert` picks one test in one suite.
 - **`-grep <regex>`**, with **`-grepfile <stem>`**: tests that have a file containing the text, e.g.
@@ -172,7 +177,10 @@ Other options worth knowing:
   `capturemock_path` usually is (texttest-install), so CaptureMock tests may then fail for that
   reason alone.
 - **`-v <version>`**: run a version (`config.<app>.<version>`), e.g. `-v mssql` to run the database
-  tests against SQL Server, or `-v sh` for the shell version of petstore.
+  tests against SQL Server, or `-v sh` for the shell version of petstore. It never means "print
+  TextTest's version": there's no such option. `texttestc -v` on its own is a run with no version
+  and no `-con`, so like plain `texttestc` it opens the GUI and waits, printing nothing. An agent's
+  shell just sees a command that never returns.
 - **`-cp <n>`**: run each selected test n times. Use it to check whether a failure is flaky.
 
 ## Check that the tests you meant actually ran

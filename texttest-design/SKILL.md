@@ -1,6 +1,6 @@
 ---
 name: texttest-design
-description: How to design TextTest (texttest.org) approval tests - what one test is, choosing scenarios and test data, what to compare, printers, filtering run-dependent text, reading a set of failures, and keeping results passing on Windows, macOS and Linux and across tool versions. Use when planning, writing or reviewing TextTest tests, when writing or tuning a printer or test rig, when many tests fail at once, when approved results fail on another machine, platform or tool version, when deciding what to filter, or when a test shows a bug that won't be fixed yet.
+description: How to design TextTest (texttest.org) approval tests - which interface a suite tests through, what one test is, choosing scenarios and test data, what to compare, printers, filtering run-dependent text, reading a set of failures, and keeping results passing on Windows, macOS and Linux and across tool versions. Use when planning, writing or reviewing TextTest tests, when deciding which suites a project needs and at what level, when writing or tuning a printer or test rig, when many tests fail at once, when approved results fail on another machine, platform or tool version, when deciding what to filter, or when a test shows a bug that won't be fixed yet.
 ---
 
 # Designing TextTest approval tests
@@ -24,6 +24,42 @@ starting code). Read them when you want a complete, working suite to copy from:
   dates and sandbox paths.
 - [`log_dump`](https://github.com/texttest/tutorial_part1_python/tree/with_tests/log_dump): redirecting a home-folder path with `LOG_LOCATION`, and a printer
   (`read_dump.py`) for a `.tar.gz` archive.
+
+## Choose the interface each suite tests through
+
+Before writing a test, decide **who uses the program and through what**. An approval test is a
+scenario its users would recognise, and the approved files are in their terms: a person reads a
+page or a terminal, another program reads JSON. Test through that interface, so a change users
+would notice fails a test, and a change they wouldn't notice doesn't.
+
+| The program's users are | Test through | Skill |
+|---|---|---|
+| People at a terminal, or scripts | its command line | texttest-commandline |
+| People in a browser | the pages, in a real browser | texttest-webgui |
+| Other programs, over HTTP (a JSON or XML API, with a documented contract) | the API: requests and responses | texttest-mock-http |
+| Its own code: rules, calculations, a library | a test rig that calls the code (below) | texttest-design, texttest-commandline |
+
+**Two levels are usually enough**: a test rig for the rules, where there are many cases and each
+must be fast, and use cases through the real interface, which show the whole thing works for a
+user. Before adding a suite in between, check that it tests something neither of those does, or is needed to get feedback faster.
+
+**A web application whose server renders the pages has no API.** Spring MVC with Thymeleaf,
+Django or Flask templates, Rails, ASP.NET MVC with Razor, PHP: every answer is a whole HTML page,
+a form post is answered with a redirect to the next page, and the only client is the browser. Its
+HTTP traffic is the browser's traffic, not an interface anyone programs against. Recording it with
+CaptureMock and replaying it (texttest-mock-http) gives tests written as form posts and headers,
+and approved results that are markup. Test such an application through its pages (texttest-webgui), and its rules through a test rig.
+
+### Example with two suites
+PetClinic has [two suites](https://github.com/emilybache/spring-petclinic/tree/main/src/test/texttest): `pets`, a Java rig for the "Add New Pet" form's rules, and
+`gui`, the use cases in a browser.
+Signs that a web application has a real API instead: answers in JSON or XML, an OpenAPI or Swagger
+description, clients other than its own pages (a mobile app, other services, a JavaScript front end
+that calls it). One endpoint that also answers JSON (PetClinic's `/vets`) doesn't make an API; a
+unit or controller test covers it.
+
+A plan that names a skill for each suite is still a plan: check that the program fits the skill's
+examples before building, not after.
 
 ## One test is one act
 

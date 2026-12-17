@@ -13,6 +13,15 @@ finished suites). The places to copy from:
 | `log_dump` | an environment variable into the sandbox, and a **printer in Java** (`ReadDump`, in `src/test/java`) |
 | `supermarket_receipt` | a **test rig** in `src/test/java` on a classpath Gradle writes to a file, and buggy variants of the code to run the tests against |
 
+A second example, a real application rather than an exercise:
+[emilybache/spring-petclinic](https://github.com/emilybache/spring-petclinic/tree/main/src/test/texttest), a Spring Boot web application built with Gradle. Its `pets`
+suite is a **test rig for code inside a web application**: `PetFormTestRig` (in `src/test/java`)
+submits the "Add New Pet" form to the real `PetController` without starting Spring, and prints
+the result, so the form's rules are tested in seconds. It runs as
+`java -Duser.language=en -Duser.country=US @build/test-rig.args`, on a classpath file written by a
+Gradle `testRig` task, and `./gradlew texttest` builds and runs everything. Its `gui` suite tests
+the same application in a browser (texttest-webgui).
+
 ## Layout: the suite in `src/test/texttest`
 
 Follow the Gradle/Maven layout, and put the suite next to the other test code:

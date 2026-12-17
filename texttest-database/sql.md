@@ -31,6 +31,8 @@ A table file is a JSON list of rows, column names as keys:
 - A table with no file starts empty. Tables are loaded in any order; a table file whose insert fails
   a foreign key constraint is retried **as a whole** after the others, up to five rounds. That only
   helps between tables: rows in one table that reference each other must be in dependency order.
+  The retry needs the driver to report the failure as `pyodbc.IntegrityError`; MySQL Connector/ODBC
+  doesn't, so there it doesn't happen (see [mysql.md](mysql.md)).
 - **Give every row its primary key**, explicitly. If a single-column key is missing from some rows,
   dbtext fills it in with the row's position in the file, starting at 0, which is rarely what the
   program expects.

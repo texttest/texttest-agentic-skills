@@ -17,9 +17,12 @@ This skill covers what is the same whatever you intercept. Pick the skill for th
 |---|---|---|---|
 | Another program it runs (`date`, `git`, `curl`, `ffmpeg`, a cloud CLI) | `[command line]` | `externalmocks.<app>` (and `file_edits/`) | **texttest-mock-commands** |
 | A Python module, function or class (`requests`, `smtplib`, your own API client) | `[python]` | `pythonmocks.<app>` | **texttest-mock-python** |
-| Nothing: the program *is* an HTTP service, and the test is the requests made to it | `server_protocol = http` | `httpmocks.<app>` | **texttest-mock-http** |
+| Nothing: the program *is* an HTTP service with an API that other programs call, and the test is the requests made to it | `server_protocol = http` | `httpmocks.<app>` | **texttest-mock-http** |
 | Other HTTP services, in a system of services that call each other | a CaptureMock proxy per connection, `server_protocol = http` | `<client>-<server>-mocks.<app>` | **texttest-microservices** |
 | A program whose behaviour you need to *simulate*, not replay (e.g. `ssh` to a machine that doesn't exist) | A hand-written fake on PATH, no CaptureMock | none | **texttest-mock-commands** |
+
+A web application that renders HTML pages for a browser isn't in this table: it has no API to
+record, and needs no CaptureMock. Test its pages with **texttest-webgui**.
 
 Before starting, CaptureMock must be installed where TextTest can import it (see the
 **texttest-install** skill). If it isn't, tests fail with *"Test requires CaptureMock to be installed,
