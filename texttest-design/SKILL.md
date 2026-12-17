@@ -77,6 +77,10 @@ examples before building, not after.
   versions), so it can be re-made. Changes to the earlier step then can't break this step's tests.
 - **Test the happy path and the failures that matter, not every option.** Keep a scenarios file listing
   what's tested, what's planned, and what's deliberately not tested, so nobody re-litigates it.
+  For an application with users, write it in their words and in priority order, so they can
+  review it: OSPOS's [`texttest-scenarios.md`](https://github.com/emilybache/opensourcepos/blob/texttest_demo/docs/texttest-scenarios.md) gives each scenario as
+  Given/When/Then a cashier would recognise, marks which are automated, and notes what each
+  approved printout can and can't show.
 - **Cover the behaviour, then its edges.** Typical first suite for a small tool: the help or usage
   text (often what it prints with no arguments or `--help`), the sample from its documentation, one
   test per feature or rule, and edge cases on the boundaries of each rule. For a "5 for the price of
@@ -92,8 +96,16 @@ examples before building, not after.
   folder and give each test only the files that differ. Each test folder then shows at a glance what
   its scenario is (e.g. the [supermarket test rig](https://github.com/texttest/tutorial_part1_python/tree/with_tests/supermarket_receipt): a shared product catalogue at the root, and
   in each test only the cart and special offers it needs).
+- **Put data at the lowest level that uses it, and move it up when a second test needs it.** Data
+  most tests in a suite use goes in the suite's folder; data only one test uses goes in that test's
+  folder, and nowhere else. OSPOS's shop suite began with one item at suite level; Tea Towel
+  started in the one test that sold it, and moved up when a second test did. So a test folder
+  shows what's special about its scenario, and the shared data holds only what's really shared.
+  When moving data up, the tests that already used it should pass unchanged: that checks the move.
 - **Keep data small and readable.** A reviewer should be able to check the approved output against
-  the input by hand. A 7x16 grid is a good "large" case; 10,000 lines isn't.
+  the input by hand. A 7x16 grid is a good "large" case; 10,000 lines isn't. Choose values that
+  make that easy: OSPOS's shop sells items at 8.00, 12.50 and 4.00, so every receipt can be
+  checked by mental arithmetic.
 - **Empty files and folders are data too.** A program that only collects files doesn't care about
   their content, so empty files are fine (git keeps empty files, not empty folders).
 - **An absent file can be a scenario** if the program handles it: a test rig that treats a missing
@@ -124,6 +136,12 @@ reads from or writes to outside its arguments and working folder:
   Fix them for the tests in `environment.<app>` (`USER:ci_user`).
 - **The clock, process ids, random names:** filter them (see below), or better, keep them out of what
   the test checks. A test rig can pass a fixed date to the code instead of letting it read the clock.
+- **Files a server writes in its own folders** (a cache, sessions, uploads, compiled templates)
+  are shared by every test's server, and by the developer's running copy, even when each test has
+  its own database and port. OSPOS counts login attempts in its file cache for a rate limit (5 a
+  minute), so two runs of a suite with four logins, one soon after the other, locked tests out at
+  random; its settings are cached there too.
+  Point such folders into the sandbox (texttest-webgui, "More from a PHP application").
 - **Files written to the working folder** (logs, archives, temp files) land in the sandbox. After the
   first run, look at the kept sandbox and decide for each one: collate it, or ignore it on purpose
   (and say so in the scenarios file). *Example:* a puzzle solver writes `minesweeper.log` with

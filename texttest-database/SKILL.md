@@ -1,6 +1,6 @@
 ---
 name: texttest-database
-description: Test a program that uses a database (MongoDB, MySQL/MariaDB, SQLite or SQL Server) with TextTest and dbtext - each test gets a private, throwaway database loaded from JSON files checked in with the tests, and afterwards writes the rows or documents that were created, updated or deleted, for TextTest to compare. Use when a program under TextTest reads or writes a database, when writing a test rig that creates the database and hands it to the program, when writing, sharing or overriding starting data, when making a new starting state (from a "database setup run" or an existing database), when reading created/updated/deleted results, or when running one suite against two database engines. For HTTP services driven by recorded requests see texttest-mock-http; for the general rig and files see texttest-commandline and texttest-design.
+description: Test a program that uses a database (MongoDB, MySQL/MariaDB, SQLite or SQL Server) with TextTest and dbtext - each test gets a private, throwaway database loaded from JSON files checked in with the tests, and afterwards writes the rows or documents that were created, updated or deleted, for TextTest to compare. Use when a program under TextTest reads or writes a database, when writing a test rig that creates the database and hands it to the program, when writing, sharing or overriding starting data (including tests that add rows to a suite's tables), when the schema comes from the program's own migrations (and running them is slow), when making a new starting state (from a "database setup run" or an existing database), when reading created/updated/deleted results, or when running one suite against two database engines. For HTTP services driven by recorded requests see texttest-mock-http; for the general rig and files see texttest-commandline and texttest-design.
 ---
 
 # Test a program's database with dbtext
@@ -24,7 +24,7 @@ This file has what is common to every database. **Read the file for your databas
 | Any SQL database | | [sql.md](sql.md) (schema, primary keys, ids), then one of: | |
 | SQLite | `Sqlite3_DBText` | [sqlite.md](sqlite.md) | tutorial_database |
 | SQL Server (LocalDB, Express) | `MSSQL_DBText` | [sqlserver.md](sqlserver.md) | tutorial_database |
-| MySQL, MariaDB | `MySQL_DBText` | [mysql.md](mysql.md) | newsletter-microservices, spring-petclinic |
+| MySQL, MariaDB | `MySQL_DBText` | [mysql.md](mysql.md) | newsletter-microservices, spring-petclinic, opensourcepos |
 
 dbtext also has `Postgres_DBText`, not covered yet (see "Known gaps").
 
@@ -45,6 +45,11 @@ dbtext also has `Postgres_DBText`, not covered yet (see "Known gaps").
   application tested in a browser (texttest-webgui), on H2 by default and on MariaDB with
   `-v mariadb`. The rig creates the tables from the project's own `schema.sql` and loads the rows
   with dbtext; see [mysql.md](mysql.md).
+- [emilybache/opensourcepos](https://github.com/emilybache/opensourcepos/tree/texttest_demo/texttest) (`texttest/`, app `ospos`, branch `texttest_demo`): Open
+  Source Point of Sale, a PHP web application on MariaDB, tested in a browser (texttest-webgui).
+  Its schema comes from the program's own migrations, cached as a snapshot (see "When the program
+  makes its own schema"), and its starting data is in `.table` files that a test *adds rows to*
+  (way C below).
 - [texttest/tutorial_database](https://github.com/texttest/tutorial_database) (sample solutions on
   the `with_tests` branch): a student exercise with two Python programs, `birds_insects` (app
   `birds`, SQLAlchemy) and `customer_sync` (app `csync`, legacy code with hand-written SQL). The
@@ -112,8 +117,49 @@ deleted:deleted.json
 - The rig writes `created.json` etc. and `[collate_file]` makes them `created.<app>` results.
 - No setup-run option; make new starting states by hand or from an existing database (below).
 
+**C. `copy_test_path_merge` with `.table` files** (used by opensourcepos): a test **adds rows** to
+the suite's tables instead of replacing them.
+```
+copy_test_path_merge:ospos_items.table
+copy_test_path_merge:ospos_item_quantities.table
+copy_test_path_merge:ospos_people.table
+copy_test_path_merge:ospos_customers.table
+```
+- For a *file*, `copy_test_path_merge` appends every level's copy, the suite's first
+  (texttest-commandline, "Test data and the sandbox"). With one file per table in the suite folder
+  and some in a test folder, the test's rows come after the suite's in the sandbox copy. JSON can't
+  be merged like that (two lists appended aren't valid JSON), but dbtext's older **`.table`**
+  format can:
+  ```
+  ROW:1
+     item_id: 1
+     item_number: 1001
+     name: Coffee Beans 250g
+     description: 
+     unit_price: 8.00
+     reorder_level: 5
+  ```
+  A line starting `ROW` starts a row; every other line with a `:` is `column: value`, split at the
+  first `:` and stripped, so an empty value is an empty string and **`None` is NULL** (there's no
+  way to write the string "None"). Blank lines are ignored, so appended files need no care.
+  `${VAR}` is expanded from the environment. dbtext opens the file in the platform's default
+  encoding (cp1252 on Windows), so keep it ASCII or check non-ASCII values (from the dbtext 2.3.1
+  source, not tried).
+- **Every table any test fills needs its own config line.** A `.table` file with no line isn't
+  copied.
+- **A test can only add rows**, not remove or change the suite's: a test that needs a row absent
+  uses different data, or a suite of its own.
+- **`dumpchanges` compares only with `<table>.json`** (a TODO in dbtext's source), so `.table`
+  starting data can't be its baseline. Write the start state as JSON after loading and compare
+  with that (see "When the program makes its own schema"), which is better anyway when the schema
+  brings rows of its own.
+- **Where data goes**: rows most tests in a suite use go in the suite's folder; rows only one test
+  uses go in that test's folder, and nowhere else. When a second test needs a row, move it up. OSPOS's
+  shop suite started with one item at suite level; each item moved up as a second test used it.
+
 Use A when most tests share one data set and differ in a table or two; B when each test's data is
-small and its own, or when the suite is simpler without dbtext-specific config (as in a tutorial).
+small and its own, or when the suite is simpler without dbtext-specific config (as in a tutorial);
+C when tests share most rows and each adds a few of its own.
 
 ## Giving the program its database
 
@@ -141,6 +187,47 @@ folder names them.
 
 Let the program **finish writing before dumping**: stop it, or wait for its last request, before the
 rig writes the changes.
+
+## When the program makes its own schema
+
+Some programs have no schema file: the tables come from running their **migrations** (CodeIgniter's
+`php spark migrate`, Rails, Django, Flyway, EF Core), which often also insert rows: settings,
+permissions, an administrator. OSPOS's rig ([`test_rig.py`](https://github.com/emilybache/opensourcepos/blob/texttest_demo/texttest/test_rig.py)) shows what that takes:
+
+- **Run the program's own migration command** against the private database, pointed at it the same
+  way as the program (see "Giving the program its database"). Then **check it worked**: `spark
+  migrate` exits with 0 even when it can't reach the database, so the rig queries a table the
+  migrations make (`ospos_migrations`) and stops with an error if it isn't there.
+- **Compare with the state after loading, not with the starting files.** The migrations' own rows
+  aren't in the starting data, so `dumpchanges` against the starting files reports hundreds of
+  them as created in every test. After migrating and loading, write the whole database as JSON
+  into the sandbox, and compare with that:
+  ```python
+  db.populate_empty_db(str(snapshot), tables_dir=".", encoding="utf-8")   # schema, then *.table
+  Path("db_start").mkdir()
+  with db.make_connection(db.database_name) as connection:
+      db.write_all_tables(str(Path("db_start", "${table_name}.json")), [], connection, "ospos_sessions")
+  # ... run the use case, stop the server ...
+  db.dumpchanges("db_{type}.ospos", tables_dir="db_start", exclude="ospos_sessions")
+  ```
+  The results then show only what the test did. The last argument of `write_all_tables` and the
+  `exclude` of `dumpchanges` leave out tables that change on every request (here the session table)
+  and say nothing about the scenario.
+- **Migrations are slow: run them once and cache the result.** OSPOS's 49 migrations took about 20
+  seconds per test. The rig migrates a scratch database only when the migrations change, saves it
+  as a SQL file dbtext can load (one statement per `GO`), and every test loads that file in under a
+  second. [`db_snapshot.py`](https://github.com/emilybache/opensourcepos/blob/texttest_demo/texttest/db_snapshot.py) has the general part:
+  - the snapshot's name holds a **fingerprint** of what decides its contents (the migrations folder,
+    a helper they use, and the snapshot code itself), so changing a migration builds a new one by
+    itself; code the migrations call that isn't in the fingerprint means deleting the file by hand
+    after changing it;
+  - it lives in **TextTest's temporary folder** (`TEXTTEST_TMP`, normally `~/.texttest/tmp`), which
+    outlives runs and is shared by every checkout, so a new worktree reuses it;
+  - tests running in parallel may each build a missing snapshot; each writes under a temporary
+    name and renames, so nobody reads half a file. Snapshots unused for 14 days are deleted.
+
+  That saves about 20 seconds per test: the suite of eight browser tests runs in about 35
+  seconds, plus 20 once after the migrations change.
 
 ## Reading the results
 
@@ -182,7 +269,11 @@ wildlife: [
 - **Generated ids**: MongoDB's are replaced with stable names; in SQL databases they are numbers that
   come out the same every run anyway. See the backend file.
 - **Timestamps the program writes** (`created_at: now`) are not replaced. Filter them with
-  `[run_dependent_text]`, or better, give the program a fixed clock (see texttest-design).
+  `[run_dependent_text]`, or better, give the program a fixed clock (see texttest-design). With the
+  ODBC backends, a column of type `timestamp` **with a default** (MySQL's `DEFAULT
+  current_timestamp()`) is left out of the results altogether, unless the environment variable
+  `DB_TABLE_DUMP_INCLUDE_TIMESTAMP` lists its table (`base_odbc.py`, dbtext 2.3.1): OSPOS's
+  `sale_time` needs no filter.
 
 ## Making a new starting state
 
@@ -255,8 +346,9 @@ Not yet covered by these skills. Find out what happens before relying on one:
   (see [sql.md](sql.md)), so for `ttdb_<pid>` it would be `tt/`, not `db_tables/`: check before
   relying on it.
 - Several databases in one suite (several `[dbtext_database_path]` keys).
-- The `dbMapping` argument of `create()` (substituting values in the starting data), and the older
-  `.table` data format.
+- The `dbMapping` argument of `create()` (substituting values in the starting data). The `.table`
+  format is checked for loading, with MySQL (way C), but not for `write_data` without
+  `json_format`, or with other databases.
 - MySQL with a server that isn't on `localhost`; see [mysql.md](mysql.md) for what's checked about
   passwords.
 - Running the vending machine suite on macOS or Linux (it has a `config.machine.posix` for the venv

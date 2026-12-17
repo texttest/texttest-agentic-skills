@@ -4,7 +4,9 @@ Part of the **texttest-database** skill: read its SKILL.md and [sql.md](sql.md) 
 `dbtext.MySQL_DBText` using
 [texttest/newsletter-microservices](https://github.com/texttest/newsletter-microservices): its `users`
 service (Python, SQLAlchemy with PyMySQL) keeps a `people` table in MySQL, and the rig in
-`texttest/fixture.py` (app `news`) gives each test its own database.
+`texttest/fixture.py` (app `news`) gives each test its own database. Points marked "OSPOS" come from
+[emilybache/opensourcepos](https://github.com/emilybache/opensourcepos/tree/texttest_demo/texttest) (a PHP application on MariaDB, branch `texttest_demo`), whose
+[`test_rig.py`](https://github.com/emilybache/opensourcepos/blob/texttest_demo/texttest/test_rig.py) subclasses `MySQL_DBText` for all of them.
 
 ## What's needed
 
@@ -14,7 +16,14 @@ through ODBC, whatever driver the program itself uses. So the machine needs:
 - the server installed and running (as a service), and a user that may create and drop databases
   (see "User and password" below);
 - an empty database called **`master`**, which dbtext connects to first in order to create the
-  others: `create database master;` once, from the `mysql`/`mariadb` prompt;
+  others: `create database master;` once, from the `mysql`/`mariadb` prompt. Or do without it
+  (OSPOS): connect with no database named, and pass that connection in:
+  ```python
+  server = TestMySQL.make_connection("")          # DATABASE= left empty
+  db = TestMySQL(db_name, master_connection=server)
+  db.create_empty_db()
+  ```
+  This also suits a test user that may only create databases with a given prefix (below);
 - an **ODBC driver** whose name starts with `MySQL` or `MariaDB` (the
   [MySQL Connector/ODBC](https://dev.mysql.com/downloads/connector/odbc/) works with MariaDB too;
   dbtext takes the highest-named one). Check with
@@ -39,8 +48,28 @@ class TestMySQL(MySQL_DBText):
         return super().make_connection_string_template() + "PWD=" + os.environ["TEST_MYSQL_PASSWORD"] + ";"
 ```
 Use it in place of `MySQL_DBText`. Take the password from the environment, not the test files, and
-keep it out of anything the tests print. This has been checked only to the point that the server
-receives the password (a wrong one is refused with "Access denied ... using password: YES").
+keep it out of anything the tests print.
+
+**A dedicated test user** (OSPOS) keeps the tests away from the developer's own databases:
+```sql
+CREATE USER 'texttest'@'localhost' IDENTIFIED BY '<password>';
+GRANT ALL PRIVILEGES ON `osposdb\_%`.* TO 'texttest'@'localhost';
+```
+It can create, use and drop only databases named `osposdb_...`, so name the test databases to
+match (`osposdb_<pid>`). OSPOS's subclass builds the whole connection string, since it also needs
+the server, port and user; the password is wrapped in `{}` (with `}` doubled) so that `;` or `}`
+in it can't break the string, and `%` is doubled because dbtext fills the template's `%s` with
+the database name:
+```python
+@classmethod
+def make_connection_string_template(cls):
+    password = "{" + os.environ["TEXTTEST_MYSQL_PASSWORD"].replace("}", "}}") + "}"
+    return (f"DRIVER={{{cls.get_driver()}}};SERVER=127.0.0.1;PORT=3306;USER=texttest;"
+            f"PWD={password.replace('%', '%%')};OPTION=3;DATABASE=%s;")
+```
+Checked end to end with MariaDB: create, load, dump and drop as that user. On Windows a variable
+set in the user's environment reaches only processes started afterwards: restart the terminal or
+IDE (or the agent's session) after setting it.
 
 ## Layout and config
 
@@ -122,7 +151,8 @@ class PetClinicTestDB(MySQL_DBText):
 ```
 The setting is per connection, so it doesn't affect the program, which then gets the database with
 its foreign keys in force. Rows that break a key aren't caught while loading: check the starting
-data by hand, or with a query after loading.
+data by hand, or with a query after loading. OSPOS needs the same override: its starting data has
+customers referring to people, and stock referring to items.
 
 The same rig ran the project's own schema file one statement at a time, since the driver refuses
 several in one query:
@@ -139,6 +169,23 @@ half-loaded database with the starting files and report every starting row as de
 real error (in stderr) under a long, wrong result. Note that loading finished, and skip the dump if
 it didn't.
 
+## DECIMAL columns show as updated in every test
+
+With a start state written as JSON (as OSPOS's rig does, see SKILL.md "When the program makes its
+own schema"), a `DECIMAL` column is `"8.00"` in the start file but comes back from the database as
+`Decimal('8.00')`, and the two never compare equal. So every row with a price or quantity is
+reported as **updated**, in every test, though nothing changed. Turn them into strings when dbtext
+reads the table (OSPOS):
+```python
+def convert_to_row_dicts(self, rows, colinfo):
+    return [{name: str(value) if isinstance(value, Decimal) else value
+             for name, value in row.items()}
+            for row in super().convert_to_row_dicts(rows, colinfo)]
+```
+The results then show decimals as strings (`"quantity": "19.000"`), with the column's scale.
+Check it once: a test that changes nothing in a table with decimals should have no updated file.
+
 ## Not yet checked
 
-A server that isn't on `localhost`, and the older `.table` data format.
+A server that isn't on `localhost`. `.table` starting data is checked for loading with MariaDB
+(SKILL.md, way C), not for `write_data` in that format.

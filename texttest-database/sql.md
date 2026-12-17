@@ -88,7 +88,10 @@ with SqliteTestDB(testdbname) as db:        # leaving the block drops the databa
 - **`dumpchanges(table_fn_pattern, tables_dir=None, exclude="")`** compares every table with
   `<tables_dir>/<table>.json` and writes the changes. `{type}` in the pattern becomes `created`,
   `updated` or `deleted`: `"{type}.json"` for the `[collate_file]` setup,
-  `"db_users_{type}.news"` for the `dbtext_database_path` one.
+  `"db_users_{type}.news"` for the `dbtext_database_path` one. It reads **only `.json`** files
+  as the start state, even though `create()` loads `.table` files too: with `.table` starting
+  data, or rows the schema inserts itself, write the start state as JSON after loading and pass
+  that folder (SKILL.md, "When the program makes its own schema").
 - **`exclude`** leaves out the database's own tables: `"sqlite_*"` for SQLite, `"trace*"` for SQL
   Server. It's a comma-separated list, matched as patterns only if it contains a `*`; otherwise names
   must match exactly.

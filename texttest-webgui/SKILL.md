@@ -1,6 +1,6 @@
 ---
 name: texttest-webgui
-description: Approval-test a web application through its HTML user interface with TextTest - a Python test rig drives a real browser with Selenium (headless by default), each test is a short use-case script of user actions, the rig saves the page's HTML at checkpoints, and html2ascii prints each page as ASCII art that TextTest compares. Use when testing a web front end (Vue, React, Angular, plain HTML) end to end with TextTest, including a server-rendered web application (Spring MVC/Thymeleaf, Django, Rails, ASP.NET MVC); when writing the rig, step definitions and use_case.py files; when setting up collate_file / collate_script for *_page.html; when tuning what html2ascii shows (--ignore, --icons, --modals, --show-invisible); when a page printout shows hidden elements, misses typed text or differs between runs; or when watching a test run slowly in a visible browser. The services behind the GUI are texttest-microservices / texttest-mock-http; printers in general are texttest-design.
+description: Approval-test a web application through its HTML user interface with TextTest - a Python test rig drives a real browser with Selenium (headless by default), each test is a short use-case script of user actions, the rig saves the page's HTML at checkpoints, and html2ascii prints each page as ASCII art that TextTest compares. Use when testing a web front end (Vue, React, Angular, plain HTML) end to end with TextTest, including a server-rendered web application (Spring MVC/Thymeleaf, Django, Rails, ASP.NET MVC, PHP) started by the rig for each test; when writing the rig, step definitions and use_case.py files; when setting up collate_file / collate_script for *_page.html; when tuning what html2ascii shows (--ignore, --icons, --modals, --show-invisible); when a page printout shows hidden elements, misses typed text, or differs between runs (a wait that's too short, servers sharing a cache or rate limit); when testing autocomplete suggestion lists; or when watching a test run slowly in a visible browser. The services behind the GUI are texttest-microservices / texttest-mock-http; printers in general are texttest-design.
 ---
 
 # Test a web GUI by printing its pages as text
@@ -41,6 +41,16 @@ application for each test and drives headless Edge. Eight tests: the welcome pag
 that find, add and fail to add owners and pets, book a visit, and open the error page. It also has
 a MariaDB version. See "A server-rendered
 application: start it from the rig" below.
+
+[emilybache/opensourcepos](https://github.com/emilybache/opensourcepos/tree/texttest_demo/texttest) (`texttest/`, app `ospos`, branch `texttest_demo`): Open Source
+Point of Sale, a PHP (CodeIgniter 4) application with server-rendered pages, jQuery and Bootstrap,
+on MariaDB. The rig gives each test its own database and its own `php spark serve` on a free port,
+and drives headless Edge. Eight tests in two suites: `smoke` (the login page, logging in) and
+`shop` (sales on the till: scanning, searching for an item by name, changing a quantity, split
+payments, selling to a customer), each saving the pages it names (`register_page`,
+`receipt_page`) and the database changes. The scenarios are written up for a shop's staff in
+[`docs/texttest-scenarios.md`](https://github.com/emilybache/opensourcepos/blob/texttest_demo/docs/texttest-scenarios.md). The points it adds are in "Step
+definitions", "Suggestion lists" and "A server-rendered application" below.
 
 [texttest/BeeFriendly](https://github.com/texttest/BeeFriendly): a Vue.js front end
 (`bee-friendly-ui`, Vite dev server on `localhost:3000`) over several Python Flask services, with a
@@ -155,7 +165,41 @@ Points that matter:
   the failure says which wait it was.
 - **Click what a user clicks.** BeeFriendly's flower checkboxes are hidden by CSS and the user clicks
   the label, so `select_flowers` clicks `label_<flower>`; clicking the hidden `<input>` fails with
-  "element not interactable".
+  "element not interactable". Dropdown widgets do the same: bootstrap-select hides the `<select>`
+  and shows a button and a list, so OSPOS's `_choose_from_menu` clicks
+  `button[data-id="<select id>"]` and then the list entry.
+- **After a form post, wait for the next page, not for an element.** In a server-rendered
+  application most actions submit a form and the browser loads a whole new page, which can contain
+  the same ids as the old one, so waiting for an element to be present returns at once, on the old
+  page. Take an element of the old page before the action, then wait for it to go stale and for the
+  new page to finish loading (OSPOS's
+  [`step_definitions.py`](https://github.com/emilybache/opensourcepos/blob/texttest_demo/texttest/step_definitions.py)):
+  ```python
+  def _wait_for_next_page(element_on_old_page):
+      wait = WebDriverWait(driver, PAGE_LOAD_TIMEOUT_SECONDS)
+      wait.until(expected_conditions.staleness_of(element_on_old_page))
+      wait.until(lambda d: d.execute_script("return document.readyState") == "complete")
+
+  def scan_item(name):
+      item_field = driver.find_element(By.ID, "item")
+      item_field.clear()
+      item_field.send_keys(_item_number(name) + Keys.ENTER)
+      _wait_for_next_page(item_field)
+  ```
+- **Don't `clear()` a field the page watches for changes.** Selenium's `clear()` fires a `change`
+  event. OSPOS's register submits a cart line on every change, so clearing the quantity box
+  reloaded the page with the box empty, and typing the new quantity then failed with
+  `StaleElementReferenceException`. Do what the user does: click the box (OSPOS's selects its
+  value on click) and type over it.
+- **Use cases name things as the scenarios do; steps translate.** A cashier's scenario says "scan
+  Coffee Beans 250g", but the register wants the item number a barcode scanner sends. OSPOS's rig
+  reads each item's name and number from the test's starting data after loading it and gives the
+  map to `setup()`, and `scan_item("Coffee Beans 250g")` types the number. An unknown name fails
+  the step with the names it knows, and so does a name two items share. The use cases then read
+  like the scenarios, and a test's data can change numbers without touching them.
+- **`from step_definitions import *` exports every public name**, so in OSPOS the browser is a
+  module variable `setup()` sets (no step takes it as an argument), and helpers that aren't user
+  actions start with `_`, which keeps them out of the use cases' namespace.
 - **Headless by default, visible when asked.** The rig shows a maximised browser instead of a
   headless one when `USECASE_REPLAY_DELAY` is set, so a person can watch a failing test. TextTest
   sets that variable from the "Replay pause (sec)" option (`-delay` on the command line) **only for
@@ -225,6 +269,13 @@ interpreter:${TEXTTEST_HOME}/venv/bin/python
 - **Choose checkpoints deliberately.** Start and end are the minimum. Add one after a step whose
   intermediate state matters (a validation message, a dialog that then closes), e.g.
   `print_html_page("after_submit_page")`. More pages means more to read when the layout changes.
+- **Or let each use case choose all its checkpoints**, named after what the page shows. OSPOS's rig
+  saves no page itself; a use case calls `print_page("register")` just before completing a sale
+  and `print_page("receipt")` after, writing `register_page.html` and `receipt_page.html`. The
+  sales tests don't save the login page every test goes through, and the same page has the same
+  result name in every test, so a layout change fails `receipt_page` everywhere at once. The cost:
+  a step that fails saves no page, so add a `finally` in the rig that saves one
+  (`failure_page`) if you need to see where it stopped.
 
 What the printout looks like (`ScoreGarden/end_page.bee`):
 
@@ -342,13 +393,57 @@ def print_form_state():
 
 Elements hidden by a **stylesheet class** (`.flowerCheckbox { display:none }`, a collapsed
 accordion, a closed dropdown menu) are printed as if visible. That's why BeeFriendly's hidden
-checkboxes still appear as `[ ]`. Elements a framework removes from the DOM (Vue's `v-if`, React
+checkboxes still appear as `[ ]`. Bootstrap's **`d-none`** class is a common case: OSPOS's login
+page has migration messages hidden with it, which printed until the collate script got
+`--ignore d-none`. Since the page's JavaScript removes the class to show such an element, the
+printout still shows it when it's visible. Elements a framework removes from the DOM (Vue's `v-if`, React
 conditional rendering) are simply not there, which is the easy case. When stylesheet-hidden content
 clutters the printout, either `--ignore` its class, or stamp the browser's computed display into the
 HTML before saving it: uitext's `selenium_utils` does that with
 `add_explicit_display_tags = "<css selector>"` (it runs `value_of_css_property("display")` on each
 matching element and writes `data-test-explicit-display`, which html2ascii obeys). That costs a
 browser round trip per element, so keep the selector narrow.
+
+### Suggestion lists, and text for screen readers
+
+A search box that suggests matches as you type (jQuery UI's autocomplete, in OSPOS's register) is
+worth a checkpoint of its own: the suggestions are what the user chooses from. From OSPOS's
+`FindItemByName`, which types "coffee":
+```
+© 2010 - 2026 ·opensourcepos.org->  · 3.4.5-dev -dev->
+- Coffee Beans 250g
+- Coffee Mug
+2 results are available, use up and down arrow keys to navigate.
+```
+- **The list prints after the footer**: jQuery UI adds it at the end of `<body>` and positions it
+  with CSS, and html2ascii prints in document order.
+- **The last line is for screen readers.** jQuery UI announces the number of suggestions in a
+  `<div role="status">` with the class `ui-helper-hidden-accessible`, which a stylesheet hides, so
+  html2ascii prints it. It's worth keeping: it checks how many suggestions there are, and what a
+  blind user is told. (To leave it out, `--ignore ui-helper-hidden-accessible`.)
+- **It's written a moment after the list appears**, so a step that waits only for the list saves
+  the page before it, now and then: the test failed in two of its first seven runs. Wait for
+  the last thing that changes, not the first. Selenium's `.text` is empty for hidden elements, so
+  read `textContent`:
+  ```python
+  def _type_search(search_field, text):
+      search_field.click()          # clears the box's "Start typing" prompt, as for a user
+      search_field.send_keys(text)
+      wait = WebDriverWait(driver, PAGE_LOAD_TIMEOUT_SECONDS)
+      # Each search box has its own list, so wait for any of them, not the first.
+      wait.until(expected_conditions.visibility_of_any_elements_located(
+          (By.CSS_SELECTOR, "ul.ui-autocomplete")))
+      wait.until(lambda d: _screen_reader_announcement() != "")
+
+  def _screen_reader_announcement():
+      return "".join(region.get_attribute("textContent").strip()
+                     for region in driver.find_elements(By.CSS_SELECTOR, "div[role='status']"))
+  ```
+- **Every autocomplete on the page has its own hidden list**, and `visibility_of_element_located`
+  checks only the first element matching the selector. In OSPOS that's the item box's list, so the
+  same wait timed out for the customer box until it used `visibility_of_any_elements_located`.
+- **Search for something with several matches.** "mug" matched one item; "coffee" shows the user
+  choosing between two, which is the point of the checkpoint.
 
 ## uitext's ready-made helpers
 
@@ -426,6 +521,52 @@ def main():
   port out of the URL), a test of the error page gets that line as a result: approve it, as it
   checks the status too.
 
+### More from a PHP application (OSPOS)
+
+OSPOS's [`test_rig.py`](https://github.com/emilybache/opensourcepos/blob/texttest_demo/texttest/test_rig.py) runs `php spark serve` (CodeIgniter's
+development server, the PHP built-in server underneath) for each test. What it added:
+
+- **Give each server its own files, not only its own database and port.** OSPOS keeps a file
+  cache in the checkout (`writable/cache/`), and every test's server, and the developer's own,
+  used the same one. Two things in it broke the tests:
+  - **The login page allows 5 attempts a minute** per IP address and per username, counted in that
+    cache. With three tests that log in, runs passed; adding a fourth made runs started soon
+    after each other fail at random: the page after logging in was
+    `{"success":false,"message":"Too many attempts..."}`, and the next step couldn't find the
+    menu. Each test passes alone; only their sum goes over.
+  - **The application's settings are cached there too**, read from whichever database wrote them
+    first, so a test that changes a setting would change it for the others, and for the developer.
+
+  The rig now points the cache into the sandbox (`cache.file.storePath`), which fixes both and
+  keeps the rate limit on, as in production. Look for every folder the server writes to (cache,
+  sessions, uploads, logs, compiled templates) and give each test its own, or check it's harmless
+  to share. A failure that appears only when the suite grows, or when runs follow each other
+  quickly, is the sign.
+- **Find out what wins: the environment or the application's config file.** The rig shouldn't
+  edit the developer's `.env`, but plain environment variables didn't reach OSPOS: PHP was set up
+  (`variables_order = "GPCS"`) so that CodeIgniter read its `.env` file first, PHP on Windows drops
+  variable names containing dots (`database.default.port`), and a connection string (DSN) passed
+  the port as a string, which `mysqli` refuses. The rig passes its settings as one JSON variable
+  and adds `texttest/php/` to `PHP_INI_SCAN_DIR`, where a `rig.ini` sets `auto_prepend_file` to a
+  script that copies them into `$_ENV` before CodeIgniter starts; CodeIgniter's `.env` loader
+  doesn't overwrite values already set. Other frameworks have their own order: check that a
+  setting the rig gives (the database name) is the one the application used.
+- **Run the production configuration, not the framework's test mode.** CodeIgniter's `testing`
+  environment is made for PHPUnit: `spark` crashed without PHPUnit's bootstrap, sessions weren't
+  really kept, so a login didn't last to the next page, and log messages went to an in-memory
+  logger. `development` adds a debug toolbar to every page and unminified scripts. `production`
+  pages are what users get, with CSRF protection on, which Selenium handles by submitting the
+  real form.
+- **Wait for the page to answer, not for a log line.** `spark serve` prints nothing useful when
+  it's ready, so the rig polls `/login` until it gets any HTTP answer, and stops with an error
+  pointing at `server.log` if the server process ends first.
+- **Stop the whole process tree.** `spark serve` runs `php -S` as a child process, so stopping
+  only the parent can leave the child serving and holding the port. On Windows the rig runs
+  `taskkill /T /F /PID <pid>`. On POSIX it only terminates the parent (not tried); starting the
+  server in its own process group (`start_new_session=True`) and killing the group would be safer.
+- **Slow schema creation** (OSPOS runs 49 migrations, about 20 seconds) is done once and cached:
+  see texttest-database, "When the program makes its own schema".
+
 ## On CI, and in parallel
 
 **Headless Chrome needs no display**, so the rig above runs unchanged on a CI agent with no screen
@@ -452,7 +593,9 @@ each other's way, or in the way of the person at the desk. But:
    the real page**, in a visible browser (`USECASE_REPLAY_DELAY=1`, see above) or from the saved
    `.html`: the printout is easy to approve without noticing it shows an error message, a
    half-loaded page, or stops early (see "What it doesn't show").
-4. Approve.
+4. Approve, then run the whole suite twice (or the test with `-cp 2`). A wait that misses
+   something the page adds a moment later (see "Suggestion lists") passes the first time often
+   enough to be approved.
 
 When a layout change fails every test at once, read one diff, check it's only the intended change,
 and approve them all together (texttest-design: reading a set of failures).
@@ -464,6 +607,13 @@ and approve them all together (texttest-design: reading a set of failures).
   nothing is saved and the browser isn't closed.
 - **The end page still says "Loading..." or an old value, now and then**: a missing or too-short
   wait. Wait for the result, not for time.
+- **A line is missing from a printout now and then**: the page adds it after what the step waited
+  for (a screen-reader announcement, a toast). Wait for that too.
+- **`StaleElementReferenceException` in a step**: the page reloaded under the step, often because
+  `clear()` or typing fired a `change` event that submits a form. See "Step definitions".
+- **Tests pass alone and fail together, or when runs follow each other quickly**: the servers share
+  something besides the database, such as a login rate limit counted in a shared cache folder. See
+  "More from a PHP application".
 - **"Timed out" on stderr, and the end page shows an error message**: the service behind the action
   failed or isn't running (BeeFriendly: "We're sorry, we're not able to ... at the moment"). Look at
   that service, not the GUI. Both messages are captured, so the failure explains itself.
