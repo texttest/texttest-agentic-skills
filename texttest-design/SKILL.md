@@ -141,7 +141,7 @@ reads from or writes to outside its arguments and working folder:
   its own database and port. OSPOS counts login attempts in its file cache for a rate limit (5 a
   minute), so two runs of a suite with four logins, one soon after the other, locked tests out at
   random; its settings are cached there too.
-  Point such folders into the sandbox (texttest-webgui, "More from a PHP application").
+  Point such folders into the sandbox (texttest-webgui, "Keep each test's server apart").
 - **Files written to the working folder** (logs, archives, temp files) land in the sandbox. After the
   first run, look at the kept sandbox and decide for each one: collate it, or ignore it on purpose
   (and say so in the scenarios file). *Example:* a puzzle solver writes `minesweeper.log` with

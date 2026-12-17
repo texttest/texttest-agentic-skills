@@ -151,23 +151,41 @@ def close():
     driver.quit()
 ```
 
-Points that matter:
+### Finding and using elements
+
 - **Find elements by stable ids** the developers put there for the purpose (`id`, or a
   `data-test-id` attribute), not by CSS classes or XPaths into the layout. Ask for ids to be added
   to the front end where they're missing: that's a small change that makes the tests far less brittle.
   For things that move or have no id (each flower in the quiz), build the id from data:
   `By.ID, f"label_{flower}"`.
+- **Click what a user clicks.** BeeFriendly's flower checkboxes are hidden by CSS and the user clicks
+  the label, so `select_flowers` clicks `label_<flower>`; clicking the hidden `<input>` fails with
+  "element not interactable". Dropdown widgets do the same: bootstrap-select hides the `<select>`
+  and shows a button and a list, so OSPOS's `_choose_from_menu` clicks
+  `button[data-id="<select id>"]` and then the list entry.
+- **Don't `clear()` a field the page watches for changes.** Selenium's `clear()` fires a `change`
+  event. OSPOS's register submits a cart line on every change, so clearing the quantity box
+  reloaded the page with the box empty, and typing the new quantity then failed with
+  `StaleElementReferenceException`. Do what the user does: click the box (OSPOS's selects its
+  value on click) and type over it.
+- **Use cases name things as the scenarios do; steps translate.** A cashier's scenario says "scan
+  Coffee Beans 250g", but the register wants the item number a barcode scanner sends. OSPOS's rig
+  reads each item's name and number from the test's starting data after loading it and gives the
+  map to `setup()`, and `scan_item("Coffee Beans 250g")` types the number. An unknown name fails
+  the step with the names it knows, and so does a name two items share. The use cases then read
+  like the scenarios, and a test's data can change numbers without touching them.
+- **`from step_definitions import *` exports every public name**, so in OSPOS the browser is a
+  module variable `setup()` sets (no step takes it as an argument), and helpers that aren't user
+  actions start with `_`, which keeps them out of the use cases' namespace.
+
+### Waiting for the application
+
 - **Wait for the application, never `sleep`.** After an action that calls a server, wait for the
   page to show it's done: here the "Loading..." text going away. Without the wait the end page is
   captured mid-request and the test fails at random. Give waits a timeout well above the slowest
   normal response (BeeFriendly's started at 1 second and timed out on a machine running all the
   services; 10 to 30 seconds is usual), and on timeout write something to stderr before raising, so
   the failure says which wait it was.
-- **Click what a user clicks.** BeeFriendly's flower checkboxes are hidden by CSS and the user clicks
-  the label, so `select_flowers` clicks `label_<flower>`; clicking the hidden `<input>` fails with
-  "element not interactable". Dropdown widgets do the same: bootstrap-select hides the `<select>`
-  and shows a button and a list, so OSPOS's `_choose_from_menu` clicks
-  `button[data-id="<select id>"]` and then the list entry.
 - **After a form post, wait for the next page, not for an element.** In a server-rendered
   application most actions submit a form and the browser loads a whole new page, which can contain
   the same ids as the old one, so waiting for an element to be present returns at once, on the old
@@ -186,20 +204,50 @@ Points that matter:
       item_field.send_keys(_item_number(name) + Keys.ENTER)
       _wait_for_next_page(item_field)
   ```
-- **Don't `clear()` a field the page watches for changes.** Selenium's `clear()` fires a `change`
-  event. OSPOS's register submits a cart line on every change, so clearing the quantity box
-  reloaded the page with the box empty, and typing the new quantity then failed with
-  `StaleElementReferenceException`. Do what the user does: click the box (OSPOS's selects its
-  value on click) and type over it.
-- **Use cases name things as the scenarios do; steps translate.** A cashier's scenario says "scan
-  Coffee Beans 250g", but the register wants the item number a barcode scanner sends. OSPOS's rig
-  reads each item's name and number from the test's starting data after loading it and gives the
-  map to `setup()`, and `scan_item("Coffee Beans 250g")` types the number. An unknown name fails
-  the step with the names it knows, and so does a name two items share. The use cases then read
-  like the scenarios, and a test's data can change numbers without touching them.
-- **`from step_definitions import *` exports every public name**, so in OSPOS the browser is a
-  module variable `setup()` sets (no step takes it as an argument), and helpers that aren't user
-  actions start with `_`, which keeps them out of the use cases' namespace.
+
+#### Suggestion lists, and text for screen readers
+
+A search box that suggests matches as you type (jQuery UI's autocomplete, in OSPOS's register) is
+worth a checkpoint of its own: the suggestions are what the user chooses from. From OSPOS's
+`FindItemByName`, which types "coffee":
+```
+© 2010 - 2026 ·opensourcepos.org->  · 3.4.5-dev -dev->
+- Coffee Beans 250g
+- Coffee Mug
+2 results are available, use up and down arrow keys to navigate.
+```
+- **The list prints after the footer**: jQuery UI adds it at the end of `<body>` and positions it
+  with CSS, and html2ascii prints in document order.
+- **The last line is for screen readers.** jQuery UI announces the number of suggestions in a
+  `<div role="status">` with the class `ui-helper-hidden-accessible`, which a stylesheet hides, so
+  html2ascii prints it. It's worth keeping: it checks how many suggestions there are, and what a
+  blind user is told. (To leave it out, `--ignore ui-helper-hidden-accessible`.)
+- **It's written a moment after the list appears**, so a step that waits only for the list saves
+  the page before it, now and then: the test failed in two of its first seven runs. Wait for
+  the last thing that changes, not the first. Selenium's `.text` is empty for hidden elements, so
+  read `textContent`:
+  ```python
+  def _type_search(search_field, text):
+      search_field.click()          # clears the box's "Start typing" prompt, as for a user
+      search_field.send_keys(text)
+      wait = WebDriverWait(driver, PAGE_LOAD_TIMEOUT_SECONDS)
+      # Each search box has its own list, so wait for any of them, not the first.
+      wait.until(expected_conditions.visibility_of_any_elements_located(
+          (By.CSS_SELECTOR, "ul.ui-autocomplete")))
+      wait.until(lambda d: _screen_reader_announcement() != "")
+
+  def _screen_reader_announcement():
+      return "".join(region.get_attribute("textContent").strip()
+                     for region in driver.find_elements(By.CSS_SELECTOR, "div[role='status']"))
+  ```
+- **Every autocomplete on the page has its own hidden list**, and `visibility_of_element_located`
+  checks only the first element matching the selector. In OSPOS that's the item box's list, so the
+  same wait timed out for the customer box until it used `visibility_of_any_elements_located`.
+- **Search for something with several matches.** "mug" matched one item; "coffee" shows the user
+  choosing between two, which is the point of the checkpoint.
+
+### The browser
+
 - **Headless by default, visible when asked.** The rig shows a maximised browser instead of a
   headless one when `USECASE_REPLAY_DELAY` is set, so a person can watch a failing test. TextTest
   sets that variable from the "Replay pause (sec)" option (`-delay` on the command line) **only for
@@ -307,7 +355,7 @@ Email: === ===
 Button 'Submit'
 ```
 
-## What html2ascii prints
+### What html2ascii prints
 
 From uitext 1.4.0:
 
@@ -351,7 +399,7 @@ Options go in `collate_script` itself; TextTest adds the page's path after them:
 *_page:${TEXTTEST_HOME}/venv/Scripts/html2ascii.exe --ignore spinner,cookie-banner --modals modal-dialog
 ```
 
-### What it doesn't show: know this before approving
+### What the printout doesn't show: know this before approving
 
 html2ascii reads the HTML, and `driver.page_source` is the DOM serialised as markup. Anything that
 lives only in the DOM's *properties*, not its attributes, is invisible to it:
@@ -381,7 +429,9 @@ def print_form_state():
         print(field_id, "=", driver.find_element(By.ID, field_id).get_attribute("value"))
 ```
 
-**Hidden elements** are left out only when the HTML says so:
+### Hidden elements
+
+html2ascii leaves an element out as hidden only when the HTML says so:
 - inline `style="display:none"` (Vue's `v-show`, jQuery's `.hide()`), but not
   `display:none !important` (the value is compared as a whole), and not an inline
   `visibility:hidden` style;
@@ -404,46 +454,123 @@ HTML before saving it: uitext's `selenium_utils` does that with
 matching element and writes `data-test-explicit-display`, which html2ascii obeys). That costs a
 browser round trip per element, so keep the selector narrow.
 
-### Suggestion lists, and text for screen readers
+## A server-rendered application: start it from the rig
 
-A search box that suggests matches as you type (jQuery UI's autocomplete, in OSPOS's register) is
-worth a checkpoint of its own: the suggestions are what the user chooses from. From OSPOS's
-`FindItemByName`, which types "coffee":
-```
-© 2010 - 2026 ·opensourcepos.org->  · 3.4.5-dev -dev->
-- Coffee Beans 250g
-- Coffee Mug
-2 results are available, use up and down arrow keys to navigate.
-```
-- **The list prints after the footer**: jQuery UI adds it at the end of `<body>` and positions it
-  with CSS, and html2ascii prints in document order.
-- **The last line is for screen readers.** jQuery UI announces the number of suggestions in a
-  `<div role="status">` with the class `ui-helper-hidden-accessible`, which a stylesheet hides, so
-  html2ascii prints it. It's worth keeping: it checks how many suggestions there are, and what a
-  blind user is told. (To leave it out, `--ignore ui-helper-hidden-accessible`.)
-- **It's written a moment after the list appears**, so a step that waits only for the list saves
-  the page before it, now and then: the test failed in two of its first seven runs. Wait for
-  the last thing that changes, not the first. Selenium's `.text` is empty for hidden elements, so
-  read `textContent`:
-  ```python
-  def _type_search(search_field, text):
-      search_field.click()          # clears the box's "Start typing" prompt, as for a user
-      search_field.send_keys(text)
-      wait = WebDriverWait(driver, PAGE_LOAD_TIMEOUT_SECONDS)
-      # Each search box has its own list, so wait for any of them, not the first.
-      wait.until(expected_conditions.visibility_of_any_elements_located(
-          (By.CSS_SELECTOR, "ul.ui-autocomplete")))
-      wait.until(lambda d: _screen_reader_announcement() != "")
+BeeFriendly's services are started by hand before the run. A single server-rendered application
+(Spring MVC with Thymeleaf, Django, Rails, ASP.NET MVC with Razor, PHP) can be started by the rig
+itself, one per test, which makes the suite run with one command and the tests independent. The
+examples come from two applications, but the points apply to any framework:
 
-  def _screen_reader_announcement():
-      return "".join(region.get_attribute("textContent").strip()
-                     for region in driver.find_elements(By.CSS_SELECTOR, "div[role='status']"))
-  ```
-- **Every autocomplete on the page has its own hidden list**, and `visibility_of_element_located`
-  checks only the first element matching the selector. In OSPOS that's the item box's list, so the
-  same wait timed out for the customer box until it used `visibility_of_any_elements_located`.
-- **Search for something with several matches.** "mug" matched one item; "coffee" shows the user
-  choosing between two, which is the point of the checkpoint.
+- [Spring PetClinic](https://github.com/emilybache/spring-petclinic/tree/main/src/test/texttest)
+  (Java): a Spring Boot jar with Thymeleaf pages and an in-memory H2 database. Its
+  [`gui_rig.py`](https://github.com/emilybache/spring-petclinic/blob/main/src/test/texttest/gui/gui_rig.py)
+  is the full version of the sketch below,
+  [`petclinic_server.py`](https://github.com/emilybache/spring-petclinic/blob/main/src/test/texttest/gui/petclinic_server.py)
+  starts and stops the jar, and
+  [`step_definitions.py`](https://github.com/emilybache/spring-petclinic/blob/main/src/test/texttest/gui/step_definitions.py)
+  has the steps.
+- [OSPOS](https://github.com/emilybache/opensourcepos/tree/texttest_demo/texttest) (PHP,
+  CodeIgniter 4): its
+  [`test_rig.py`](https://github.com/emilybache/opensourcepos/blob/texttest_demo/texttest/test_rig.py)
+  runs `php spark serve` (CodeIgniter's development server, the PHP built-in server underneath)
+  for each test, against a private MariaDB database.
+
+### The rig
+
+```python
+# gui_rig.py (PetClinic)
+def main():
+    port = find_free_port()                      # bind to port 0, read the port, close
+    process = start_app(port)                    # java -jar build/libs/app.jar --server.port=<port>
+    try:                                         # ... and read its log until "Started ..."
+        step_definitions.setup(f"http://127.0.0.1:{port}")
+        try:
+            if os.path.isfile("use_case.py"):
+                exec(compile(open("use_case.py").read(), "use_case.py", "exec"), {})
+        finally:
+            step_definitions.close()             # saves end_page, quits the browser
+    finally:
+        stop_app(process)
+```
+
+### Keep each test's server apart
+
+- **Each test gets its own server and its own data**: a free port and a fresh database loaded with
+  the sample data (PetClinic: in-memory H2; OSPOS: a private MariaDB database). Tests that add
+  owners or pets then can't see each other, and run in parallel. Starting a Spring Boot jar took
+  10-15 seconds, so PetClinic's 8 tests took about a minute in parallel.
+- **Give each server its own files, not only its own database and port.** OSPOS keeps a file
+  cache in the checkout (`writable/cache/`), and every test's server, and the developer's own,
+  used the same one. Two things in it broke the tests:
+  - **The login page allows 5 attempts a minute** per IP address and per username, counted in that
+    cache. With three tests that log in, runs passed; adding a fourth made runs started soon
+    after each other fail at random: the page after logging in was
+    `{"success":false,"message":"Too many attempts..."}`, and the next step couldn't find the
+    menu. Each test passes alone; only their sum goes over.
+  - **The application's settings are cached there too**, read from whichever database wrote them
+    first, so a test that changes a setting would change it for the others, and for the developer.
+
+  The rig now points the cache into the sandbox (`cache.file.storePath`), which fixes both and
+  keeps the rate limit on, as in production. Look for every folder the server writes to (cache,
+  sessions, uploads, logs, compiled templates) and give each test its own, or check it's harmless
+  to share. A failure that appears only when the suite grows, or when runs follow each other
+  quickly, is the sign.
+- **A database version** (texttest-database) fits here: the rig creates a private database before
+  starting the application and dumps the rows afterwards, so "add a pet" shows the page *and* the
+  new row. PetClinic runs the same suite on H2 and, with `-v mariadb`, on MariaDB. Slow schema
+  creation (OSPOS runs 49 migrations, about 20 seconds) is done once and cached: see
+  texttest-database, "When the program makes its own schema".
+
+### Start it as users get it
+
+- **Start it from the build, not the build tool**: `java -jar` on the jar the build made before the
+  run, not `gradlew bootRun` in each test. Make the project's test command build first
+  (texttest-commandline, "One command to build and test").
+- **Run the production configuration, not the framework's test mode.** CodeIgniter's `testing`
+  environment is made for PHPUnit: `spark` crashed without PHPUnit's bootstrap, sessions weren't
+  really kept, so a login didn't last to the next page, and log messages went to an in-memory
+  logger. `development` adds a debug toolbar to every page and unminified scripts. `production`
+  pages are what users get, with CSRF protection on, which Selenium handles by submitting the
+  real form.
+- **Find out what wins: the environment or the application's config file.** The rig shouldn't
+  edit the developer's `.env`, but plain environment variables didn't reach OSPOS: PHP was set up
+  (`variables_order = "GPCS"`) so that CodeIgniter read its `.env` file first, PHP on Windows drops
+  variable names containing dots (`database.default.port`), and a connection string (DSN) passed
+  the port as a string, which `mysqli` refuses. The rig passes its settings as one JSON variable
+  and adds `texttest/php/` to `PHP_INI_SCAN_DIR`, where a `rig.ini` sets `auto_prepend_file` to a
+  script that copies them into `$_ENV` before CodeIgniter starts; CodeIgniter's `.env` loader
+  doesn't overwrite values already set. Other frameworks have their own order: check that a
+  setting the rig gives (the database name) is the one the application used.
+- **Pin the language twice**: the application's default (`-Duser.language=en` for Java) and the
+  browser's (`--lang=en-US` and the `intl.accept_languages` preference), since the server picks
+  the page's language from the browser's `Accept-Language`.
+
+### Wait for it to start, and stop all of it
+
+- **Wait until it's ready, with a time limit**, before opening the browser:
+  - PetClinic waits for the application's "Started ..." line in its log, and keeps reading the log
+    afterwards into a file in the sandbox (`app.log`), which isn't compared but is where an error
+    page's cause is. The same points as for a service in texttest-mock-http, "The test rig".
+  - `spark serve` prints nothing useful when it's ready, so OSPOS's rig polls `/login` until it
+    gets any HTTP answer, and stops with an error pointing at `server.log` if the server process
+    ends first. Wait for the page to answer, not for a log line, when the log doesn't say.
+- **Stop the whole process tree.** `spark serve` runs `php -S` as a child process, so stopping
+  only the parent can leave the child serving and holding the port. On Windows the rig runs
+  `taskkill /T /F /PID <pid>`. On POSIX it only terminates the parent (not tried); starting the
+  server in its own process group (`start_new_session=True`) and killing the group would be safer.
+
+### Its pages
+
+- **Elements to find**: server templates often have ids only on form fields (Thymeleaf's
+  `th:field` gives each input `id="<field>"`). Add `data-test-id` to the buttons and links the
+  steps click, building the id from data for repeated ones (`th:data-test-id="|add-visit ${pet.name}|"`).
+- **After a form post, wait for the next page**, not for an element: see "Waiting for the
+  application" above.
+- **The browser console reports an error page's status**: a page answered with a 500 gives
+  `SEVERE: <url> - Failed to load resource: the server responded with a status of 500`. If the
+  rig writes the console's warnings and errors to stderr, as PetClinic's does (filtering the
+  port out of the URL), a test of the error page gets that line as a result: approve it, as it
+  checks the status too.
 
 ## uitext's ready-made helpers
 
@@ -470,103 +597,6 @@ BeeFriendly doesn't use but a new suite can start from:
   Comparing these catches JavaScript errors the page doesn't show. BeeFriendly asks Chrome to keep
   the log (`goog:loggingPrefs`) but never reads it: a cheap improvement.
 
-## A server-rendered application: start it from the rig
-
-BeeFriendly's services are started by hand before the run. A single server-rendered application
-can be started by the rig itself, one per test, which makes the suite run with one command and the
-tests independent. [Spring PetClinic](https://github.com/emilybache/spring-petclinic/tree/main/src/test/texttest) does this: a Spring Boot jar with Thymeleaf pages and
-an in-memory H2 database. Its [`gui_rig.py`](https://github.com/emilybache/spring-petclinic/blob/main/src/test/texttest/gui/gui_rig.py) is the full version of the
-sketch below, [`petclinic_server.py`](https://github.com/emilybache/spring-petclinic/blob/main/src/test/texttest/gui/petclinic_server.py) starts and stops the jar, and
-[`step_definitions.py`](https://github.com/emilybache/spring-petclinic/blob/main/src/test/texttest/gui/step_definitions.py) has the steps.
-
-```python
-# gui_rig.py
-def main():
-    port = find_free_port()                      # bind to port 0, read the port, close
-    process = start_app(port)                    # java -jar build/libs/app.jar --server.port=<port>
-    try:                                         # ... and read its log until "Started ..."
-        step_definitions.setup(f"http://127.0.0.1:{port}")
-        try:
-            if os.path.isfile("use_case.py"):
-                exec(compile(open("use_case.py").read(), "use_case.py", "exec"), {})
-        finally:
-            step_definitions.close()             # saves end_page, quits the browser
-    finally:
-        stop_app(process)
-```
-
-- **Each test gets its own server and its own data**: a free port and a fresh in-memory database
-  loaded with the sample data. Tests that add owners or pets then can't see each other, and run in
-  parallel. Starting a Spring Boot jar took 10-15 seconds, so 8 tests took about a minute in
-  parallel.
-- **Start it from the build, not the build tool**: `java -jar` on the jar the build made before the
-  run, not `gradlew bootRun` in each test. Make the project's test command build first
-  (texttest-commandline, "One command to build and test").
-- **Wait for the application's "started" line** in its log before opening the browser, with a time
-  limit, and keep reading the log afterwards into a file in the sandbox (`app.log`), which isn't
-  compared but is where an error page's cause is. The same points as for a service in
-  texttest-mock-http, "The test rig".
-- **Pin the language twice**: the application's default (`-Duser.language=en` for Java) and the
-  browser's (`--lang=en-US` and the `intl.accept_languages` preference), since the server picks
-  the page's language from the browser's `Accept-Language`.
-- **A database version** (texttest-database) fits here: the rig creates a private database before
-  starting the application and dumps the rows afterwards, so "add a pet" shows the page *and* the
-  new row. PetClinic runs the same suite on H2 and, with `-v mariadb`, on MariaDB.
-- **Elements to find**: server templates often have ids only on form fields (Thymeleaf's
-  `th:field` gives each input `id="<field>"`). Add `data-test-id` to the buttons and links the
-  steps click, building the id from data for repeated ones (`th:data-test-id="|add-visit ${pet.name}|"`).
-- **The browser console reports an error page's status**: a page answered with a 500 gives
-  `SEVERE: <url> - Failed to load resource: the server responded with a status of 500`. If the
-  rig writes the console's warnings and errors to stderr, as PetClinic's does (filtering the
-  port out of the URL), a test of the error page gets that line as a result: approve it, as it
-  checks the status too.
-
-### More from a PHP application (OSPOS)
-
-OSPOS's [`test_rig.py`](https://github.com/emilybache/opensourcepos/blob/texttest_demo/texttest/test_rig.py) runs `php spark serve` (CodeIgniter's
-development server, the PHP built-in server underneath) for each test. What it added:
-
-- **Give each server its own files, not only its own database and port.** OSPOS keeps a file
-  cache in the checkout (`writable/cache/`), and every test's server, and the developer's own,
-  used the same one. Two things in it broke the tests:
-  - **The login page allows 5 attempts a minute** per IP address and per username, counted in that
-    cache. With three tests that log in, runs passed; adding a fourth made runs started soon
-    after each other fail at random: the page after logging in was
-    `{"success":false,"message":"Too many attempts..."}`, and the next step couldn't find the
-    menu. Each test passes alone; only their sum goes over.
-  - **The application's settings are cached there too**, read from whichever database wrote them
-    first, so a test that changes a setting would change it for the others, and for the developer.
-
-  The rig now points the cache into the sandbox (`cache.file.storePath`), which fixes both and
-  keeps the rate limit on, as in production. Look for every folder the server writes to (cache,
-  sessions, uploads, logs, compiled templates) and give each test its own, or check it's harmless
-  to share. A failure that appears only when the suite grows, or when runs follow each other
-  quickly, is the sign.
-- **Find out what wins: the environment or the application's config file.** The rig shouldn't
-  edit the developer's `.env`, but plain environment variables didn't reach OSPOS: PHP was set up
-  (`variables_order = "GPCS"`) so that CodeIgniter read its `.env` file first, PHP on Windows drops
-  variable names containing dots (`database.default.port`), and a connection string (DSN) passed
-  the port as a string, which `mysqli` refuses. The rig passes its settings as one JSON variable
-  and adds `texttest/php/` to `PHP_INI_SCAN_DIR`, where a `rig.ini` sets `auto_prepend_file` to a
-  script that copies them into `$_ENV` before CodeIgniter starts; CodeIgniter's `.env` loader
-  doesn't overwrite values already set. Other frameworks have their own order: check that a
-  setting the rig gives (the database name) is the one the application used.
-- **Run the production configuration, not the framework's test mode.** CodeIgniter's `testing`
-  environment is made for PHPUnit: `spark` crashed without PHPUnit's bootstrap, sessions weren't
-  really kept, so a login didn't last to the next page, and log messages went to an in-memory
-  logger. `development` adds a debug toolbar to every page and unminified scripts. `production`
-  pages are what users get, with CSRF protection on, which Selenium handles by submitting the
-  real form.
-- **Wait for the page to answer, not for a log line.** `spark serve` prints nothing useful when
-  it's ready, so the rig polls `/login` until it gets any HTTP answer, and stops with an error
-  pointing at `server.log` if the server process ends first.
-- **Stop the whole process tree.** `spark serve` runs `php -S` as a child process, so stopping
-  only the parent can leave the child serving and holding the port. On Windows the rig runs
-  `taskkill /T /F /PID <pid>`. On POSIX it only terminates the parent (not tried); starting the
-  server in its own process group (`start_new_session=True`) and killing the group would be safer.
-- **Slow schema creation** (OSPOS runs 49 migrations, about 20 seconds) is done once and cached:
-  see texttest-database, "When the program makes its own schema".
-
 ## On CI, and in parallel
 
 **Headless Chrome needs no display**, so the rig above runs unchanged on a CI agent with no screen
@@ -592,7 +622,7 @@ each other's way, or in the way of the person at the desk. But:
 3. Run it (services up). It fails with "new results" for each page. **Read every printout against
    the real page**, in a visible browser (`USECASE_REPLAY_DELAY=1`, see above) or from the saved
    `.html`: the printout is easy to approve without noticing it shows an error message, a
-   half-loaded page, or stops early (see "What it doesn't show").
+   half-loaded page, or stops early (see "What the printout doesn't show").
 4. Approve, then run the whole suite twice (or the test with `-cp 2`). A wait that misses
    something the page adds a moment later (see "Suggestion lists") passes the first time often
    enough to be approved.
@@ -613,7 +643,7 @@ and approve them all together (texttest-design: reading a set of failures).
   `clear()` or typing fired a `change` event that submits a form. See "Step definitions".
 - **Tests pass alone and fail together, or when runs follow each other quickly**: the servers share
   something besides the database, such as a login rate limit counted in a shared cache folder. See
-  "More from a PHP application".
+  "Keep each test's server apart".
 - **"Timed out" on stderr, and the end page shows an error message**: the service behind the action
   failed or isn't running (BeeFriendly: "We're sorry, we're not able to ... at the moment"). Look at
   that service, not the GUI. Both messages are captured, so the failure explains itself.
