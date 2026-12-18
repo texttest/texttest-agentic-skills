@@ -181,3 +181,9 @@ matters. What had to be done to make the results identical:
 
 If the results differ between the two, that's a real difference in how the program behaves on each
 database; don't filter it away without telling the user.
+
+When only one of the databases writes the change files (spring-petclinic dumps rows only on
+MariaDB, not on its in-memory H2), the change files are **results of that version alone**. They
+don't exist until someone runs the version and approves them into it (`db_*.<app>.mariadb`, not
+`db_*.<app>`). Adding the version isn't finished until that's done; see texttest-versions,
+"Adding a version".

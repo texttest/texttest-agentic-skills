@@ -1,6 +1,6 @@
 ---
 name: texttest-running-tests
-description: Run a project's TextTest (texttest.org) tests as an agent - finding the suite and the right command, choosing which tests to run, reading the results and diffs, sorting failures into right, wrong and not-yours-to-decide, approving only within the user's policy, and reporting to the user. Also what TextTest does when nothing ran ("Rejected Application", exit 0), parallel runs and tests that clash, and hanging tests (kill_timeout). Use whenever you run texttest, check that a change didn't break the approval tests, investigate failed TextTest tests, are asked to approve results, write a script or build task that runs texttestc, or when tests pass alone but fail in a full run. For designing new tests, see texttest-design.
+description: Run a project's TextTest (texttest.org) tests as an agent - finding the suite and the right command, choosing which tests to run, reading the results and diffs, sorting failures into right, wrong and not-yours-to-decide, approving only within the user's policy, and reporting to the user, including results left unapproved or uncommitted and versions nobody has run. Also what TextTest does when nothing ran ("Rejected Application", exit 0), parallel runs and tests that clash, and hanging tests (kill_timeout). Use whenever you run texttest, check that a change didn't break the approval tests, investigate failed TextTest tests, are asked to approve results, write a script or build task that runs texttestc, or when tests pass alone but fail in a full run. For designing new tests, see texttest-design.
 ---
 
 # Running TextTest tests and reporting the results
@@ -41,6 +41,20 @@ is installed with TextTest, e.g. under `C:\TextTest\lib\texttestlib` or in the P
   passes on its arguments, but read it first (see "Project scripts" below).
 - **Find out the approval policy** (see "Approving"). If you can't find one, ask before you approve
   anything.
+- **Look for unfinished work before you start.** Approving and committing results is often left to
+  the user, and work that's left over doesn't show in a passing run. Check two things:
+  - `git status --short <root>`: **untracked or modified files in test folders** (`stdout.<app>`,
+    `db_*.<app>.<version>`, `*mocks`) are results someone approved but nobody committed. Files
+    under `.gitignore` won't show; that's fine.
+  - **Every version the suite has** (`config.<app>.*` files, `extra_version`,
+    `[batch_extra_version]`). Look for results that only that version writes, as
+    `<file>.<app>.<version>` in the test folders. Suppose a version changes what the program
+    writes (a database version that dumps rows, say) and has no such files anywhere. Then it
+    has probably never been run and approved. spring-petclinic's `mariadb` version stayed that way
+    until the user happened to run it.
+
+  Tell the user what you found in a line or two before you start. They may have forgotten, and your
+  own results will get mixed up with theirs. Don't approve or commit those files yourself.
 - **If `texttestc` isn't found,** see texttest-install. `uvx --from texttest --with capturemock
   texttestc ...` runs it without installing anything.
 
@@ -138,6 +152,11 @@ need.
 Run the **whole suite** before you report that a change is finished, and before you approve anything.
 Approving after a partial run hides what the change did to the rest. While you're working on one
 area, run just the tests for it, to get answers faster.
+
+**The whole suite means every version, too**, not only the one a plain run uses: e.g. `-v ,mariadb`
+runs the default and then `mariadb`. A version nobody runs can't fail, so its results stay wrong or
+missing without anyone noticing. If a version can't run here (no database server, wrong OS), say so
+in the report. Don't just leave it out.
 
 Selection options (TextTest runs only the tests that match **all** of them):
 - **`-t <text>`**: test names containing the text. It is a regular expression, so `-t '^Add'` or
@@ -419,8 +438,10 @@ so a wrong approval turns a bug into the specification.
 - **Don't approve** `missing results` without knowing why, a crash, an unfiltered machine-specific
   value, or anything you couldn't explain.
 - **Run again after approving:** everything you approved should now pass. Then run the whole suite.
-- **Show the user the approved changes:** they are in `git diff` of the test folders, ready to review
-  before committing.
+- **Show the user the approved changes:** run `git status --short` on the test folders as well as
+  `git diff`. **New result files are untracked**, so `git diff` doesn't show them, and they are
+  exactly the ones that get forgotten. List the files that aren't committed yet. Leave committing
+  to the user unless they've asked you to do it.
 
 ## What to tell the user
 
@@ -442,6 +463,11 @@ disagree without re-running anything:
 6. **Anything suspicious about a pass:** a run that was too quick, or a selection that may have
    matched less than intended. Also mention a test with a `knownbugs` file that now reports
    `succeeded`: the bug may be fixed, and the entry can go.
+7. **Anything still open:** results approved but not committed (the files, from `git status`), and
+   any test or version you added whose results nobody has approved yet. Give the command that runs
+   and approves it, e.g. `texttest -d src/test/texttest -a gui -v mariadb`. Repeat this at the end
+   of every piece of work until it's done. If it's only mentioned once in the middle of a long
+   session, it's easy to miss.
 
 Say plainly when something wasn't run or wasn't checked, e.g. "the SQL Server version (`-v mssql`)
 wasn't run: SQL Server isn't installed here".

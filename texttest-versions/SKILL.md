@@ -46,6 +46,29 @@ Files are ordered by version before level, and later ones win, so a suite-level
 
 The kept run folder is named after the versions given: `<app>.fast.<date><time>.<pid>`.
 
+## Adding a version
+
+Writing a version's `config.<app>.<version>` doesn't finish it. It has no approved results until
+someone runs it and approves what only it produces. Until then, plain runs keep passing, so nothing
+shows that the version was never checked. spring-petclinic's `mariadb` version was added without
+any approved results, and nobody noticed until the user ran it. When you add a version:
+
+1. **Run it**, the whole suite (`-v <version>`), and read what it produces. Files only the version
+   writes (e.g. the rows a database version dumps) fail as `new results`. Everything it shares with
+   the default should pass.
+2. **Approve those files into the version** (`Approve Version <version>`), not with plain `a`.
+   A file only the version writes, saved as the default, makes every run without the version fail
+   with `missing results`. If the user approves results themselves (texttest-running-tests,
+   "Approving"), give them the command and say which choice to pick in the prompt. Leave
+   committing the files to them.
+3. **If you can't run it here** (no server, wrong OS), say plainly that the version is untested.
+4. **Until its results are approved and committed**, list the version under "Anything still open"
+   in every report (texttest-running-tests, "What to tell the user").
+
+To make it hard to forget, suggest `extra_version:<version>` in `config.<app>`, so that every plain
+run includes it. Don't do this when the version needs something not everyone has, like a database
+server.
+
 ## Versions TextTest adds by itself
 
 Some versions are **implied**: TextTest adds them as base versions without a `-v`.
