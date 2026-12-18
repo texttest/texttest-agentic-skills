@@ -171,11 +171,15 @@ it didn't.
 
 ## DECIMAL columns show as updated in every test
 
-With a start state written as JSON (as OSPOS's rig does, see SKILL.md "When the program makes its
-own schema"), a `DECIMAL` column is `"8.00"` in the start file but comes back from the database as
+Whenever dbtext writes the start state as JSON, a `DECIMAL` column is `"8.00"` in the file
+(dbtext's JSON writer turns `Decimal` into a string) but comes back from the database as
 `Decimal('8.00')`, and the two never compare equal. So every row with a price or quantity is
-reported as **updated**, in every test, though nothing changed. Turn them into strings when dbtext
-reads the table (OSPOS):
+reported as **updated**, in every test, though nothing changed. This covers OSPOS's rig (see
+SKILL.md "When the program makes its own schema") and starting data copied from an existing
+database (SKILL.md "Making a new starting state", way 2). SQL Server returns `Decimal` too, so
+it has the same problem. Hand-written JSON numbers compare equal only when they're exact in
+binary: `8.00` does, `0.10` doesn't. Turn decimals into strings when dbtext reads the table
+(OSPOS):
 ```python
 def convert_to_row_dicts(self, rows, colinfo):
     return [{name: str(value) if isinstance(value, Decimal) else value
@@ -184,6 +188,7 @@ def convert_to_row_dicts(self, rows, colinfo):
 ```
 The results then show decimals as strings (`"quantity": "19.000"`), with the column's scale.
 Check it once: a test that changes nothing in a table with decimals should have no updated file.
+(The same override could go into dbtext itself.)
 
 ## Not yet checked
 

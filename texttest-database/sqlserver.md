@@ -93,6 +93,9 @@ The rig is otherwise the one in [sql.md](sql.md), with `exclude=db.exclude_table
 - Several `CREATE TABLE` statements can go in one batch, with no `GO` between them; `GO` is still
   needed before statements that must start a batch (`CREATE VIEW`, `CREATE PROCEDURE`).
 - `DATETIMEOFFSET` columns are converted to text in the results.
+- `DECIMAL` and `NUMERIC` columns come back as Python `Decimal`, so with starting JSON written by
+  dbtext they show as updated in every test. Use the override in [mysql.md](mysql.md), "DECIMAL
+  columns show as updated in every test" (from the dbtext 2.3.1 source, not tried on SQL Server).
 - dbtext drops the database by switching it to single-user mode first, which disconnects anything
   still connected, such as a program that hasn't exited.
 

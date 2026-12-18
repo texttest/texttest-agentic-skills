@@ -269,8 +269,10 @@ worth a checkpoint of its own: the suggestions are what the user chooses from. F
 - **Edge works the same way** (tried with Edge 159 on Windows, Selenium 4.55): `webdriver.EdgeOptions()`
   and `webdriver.Edge(...)`, the same `--headless=new` and `--window-size` arguments, and
   `ms:loggingPrefs` instead of `goog:loggingPrefs` for the console log. Selenium Manager downloads
-  `msedgedriver`; Edge itself must be installed. Prefer the browser that's on the CI machines too:
-  GitHub's Linux runners have Chrome, not Edge.
+  `msedgedriver`; Edge itself must be installed. Prefer a browser that's on the CI machines too.
+  GitHub's Ubuntu 22.04 and 24.04 and Windows Server 2025 runner images include both Chrome and
+  Edge (with their drivers), so either works there (from the runner image lists, December 2026;
+  the Ubuntu 26.04 image not checked). Edge on Linux is still untried (see "Known gaps").
 
 ## Saving pages and printing them
 

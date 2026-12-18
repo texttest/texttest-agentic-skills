@@ -141,10 +141,22 @@ copy_test_path_merge:ospos_customers.table
   ```
   A line starting `ROW` starts a row; every other line with a `:` is `column: value`, split at the
   first `:` and stripped, so an empty value is an empty string and **`None` is NULL** (there's no
-  way to write the string "None"). Blank lines are ignored, so appended files need no care.
-  `${VAR}` is expanded from the environment. dbtext opens the file in the platform's default
-  encoding (cp1252 on Windows), so keep it ASCII or check non-ASCII values (from the dbtext 2.3.1
-  source, not tried).
+  way to write the string "None"). Two more values aren't text: one starting `0x` is read as a
+  hex number and stored as 8 bytes of binary (so `0x1F` can't be stored as a string, and `0xyz`
+  stops the load), and `<blob data>` reads a blob file. `${VAR}` is expanded from the environment.
+  dbtext opens the file in Python's default encoding: cp1252 on Windows up to Python 3.14, UTF-8
+  from Python 3.15. So a non-ASCII file can read differently under two Pythons: keep it ASCII
+  (from the dbtext 2.3.1 source, not tried).
+- **End every `.table` file with a newline.** TextTest appends the files exactly as they are. If
+  the suite's file has no newline at the end, its last line and the test's `ROW` line become one
+  (`unit_price: 9.50ROW:2`), so no new row starts: the test's values replace the suite's last
+  row, and that row disappears without any error (checked with dbtext 2.3.1's parser). Editors
+  usually add the newline; files a script or an agent writes often don't. A suite row missing
+  from one test is the sign.
+- **A test's rows need exactly the suite's columns, in the same order.** dbtext inserts every row
+  of a file with the column list of its first row, which in a merged file is the suite's first row
+  (the same rule as for JSON, see [sql.md](sql.md)). With this way the files are often written by
+  different people, so check it when adding a test's file.
 - **Every table any test fills needs its own config line.** A `.table` file with no line isn't
   copied.
 - **A test can only add rows**, not remove or change the suite's: a test that needs a row absent
@@ -212,7 +224,10 @@ permissions, an administrator. OSPOS's rig ([`test_rig.py`](https://github.com/e
   ```
   The results then show only what the test did. The last argument of `write_all_tables` and the
   `exclude` of `dumpchanges` leave out tables that change on every request (here the session table)
-  and say nothing about the scenario.
+  and say nothing about the scenario. `tables_dir="."` loads **every** `*.table` and `*.json`
+  file at the top of the sandbox, so any other JSON file there is taken for a table and stops the
+  load: keep other JSON files out of the sandbox's top folder, or put the table files in a folder
+  of their own.
 - **Migrations are slow: run them once and cache the result.** OSPOS's 49 migrations took about 20
   seconds per test. The rig migrates a scratch database only when the migrations change, saves it
   as a SQL file dbtext can load (one statement per `GO`), and every test loads that file in under a
@@ -273,7 +288,12 @@ wildlife: [
   ODBC backends, a column of type `timestamp` **with a default** (MySQL's `DEFAULT
   current_timestamp()`) is left out of the results altogether, unless the environment variable
   `DB_TABLE_DUMP_INCLUDE_TIMESTAMP` lists its table (`base_odbc.py`, dbtext 2.3.1): OSPOS's
-  `sale_time` needs no filter.
+  `sale_time` needs no filter. For the same reason, leave such a column out of hand-written
+  starting JSON and let the database fill it in: if the starting file gives it a value, every row
+  of that table differs from it and shows as updated in every test.
+- **Decimals** from MySQL/MariaDB and SQL Server can show as updated in every test, whenever the
+  starting JSON was written by dbtext (see [mysql.md](mysql.md), "DECIMAL columns show as updated
+  in every test").
 
 ## Making a new starting state
 

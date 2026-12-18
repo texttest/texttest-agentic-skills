@@ -69,7 +69,9 @@ upgrading uitext: these are worth reporting to [texttest/uitext](https://github.
 **Switching from bare xlsx2ascii to the wrapper means approving new results** for most real
 workbooks: the style legend gains `format ...` for every style with a number or date format, and
 theme and indexed colours, and loses a font colour equal to the default one (e.g. bare
-`Calibri 14 (bold,FF000000)` becomes `Calibri 14 (bold)` when the default font is `FF000000`).
+`Calibri 14 (bold,FF000000)` becomes `Calibri 14 (bold)` when the default font is `FF000000`),
+and a space appears before every RGB border colour (bare `top thinFF000000` becomes
+`top thin FF000000`).
 Check the changes are only these, then approve. The rest of the output, the grid itself, is
 unchanged (checked on macOS with uitext 1.4.0 and openpyxl 3.1). Without the wrapper, a crash leaves the result
 empty or cut short (see "Troubleshooting").

@@ -217,7 +217,10 @@ given the old file to replay, and **answers requests from the old recording inst
 to the service**. The new recording then looks right but holds the old answers, so a change in the
 service never shows up. A test recorded for the first time isn't affected (there's no old file).
 
-Until it's fixed in CaptureMock, have the rig remove the variable before starting the proxy, once
+This is a CaptureMock bug, reported as [texttest/capturemock#14](https://github.com/texttest/capturemock/issues/14).
+It affects every rig that calls `start_server_from_texttest`; rigs that pass a numeric mode to
+`CaptureMockManager` themselves (like the microservices one) aren't affected. Until it's fixed,
+have the rig remove the variable before starting the proxy, once
 it has decided to record:
 ```python
 if capturemock.texttest_is_recording():

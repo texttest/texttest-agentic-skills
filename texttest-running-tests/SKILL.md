@@ -71,7 +71,8 @@ closes it. So:
   `View details(v), Approve(a) or continue(any other key)?`. If stdin stays open (e.g. piping its
   output into `tail` or `head`), it waits forever. In Git Bash use `< /dev/null`, which answers
   "continue" to every prompt. In `cmd` use `< NUL`. In PowerShell, run it through the Bash tool, or
-  through `cmd /c "texttestc ... < NUL"` (or pipe `$null` into it; not checked).
+  through `cmd /c "texttestc ... < NUL"` (or pipe `$null` into it: checked in Windows PowerShell 5.1, where it went past two failing
+  tests' prompts and exited with 1).
   The same goes for any script or build tool that runs `texttestc` for you: it must give it empty
   stdin.
 - **Don't answer `v` to see a diff.** It also opens the `diff_program` from the user's personal
@@ -145,7 +146,8 @@ A suite's config module can add its own options. The newsletter microservices su
 service (`-users`, `-newsletter`, `-greeting`), and **the command line doesn't fill in their
 defaults**: `texttestc -a news -con` alone starts no services and passes every test in about a second
 (texttest-microservices). Read the project's instructions for such options, and give every one you
-need.
+need. To find them, look for `config_module` in the config file and read the module's
+`addToOptionGroups` (texttest-config-module).
 
 ## Choosing which tests to run
 

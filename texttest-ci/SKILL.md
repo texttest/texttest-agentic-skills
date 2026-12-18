@@ -136,7 +136,8 @@ with `[batch_external_format]` `ci:junit` and `[batch_external_folder]` `ci:${JU
 config, and a test-report action pointed at `junit/**/*.xml`, set only to display the results
 (the build's pass or fail comes from the step above; see "Exit codes"). The `2>&1` is what lets the
 `grep` see the `Rejected Application` line (checked on Windows). If the config sets
-`batch_result_repository`, also pass `-name ${{ github.run_number }}` ("The historical HTML report"). On Windows runners `python -m
+`batch_result_repository`, also pass `-name ${{ github.run_number }}.${{ github.run_attempt }}`
+("The historical HTML report"). On Windows runners `python -m
 texttestlib` avoids needing the MSI. A suite approved on one OS needs `home_operating_system` and
 filters to pass on the other (texttest-versions).
 
@@ -178,7 +179,11 @@ the repository. Runs are named by date (one per day, the day starting at 08:00) 
 `-name <run>`; TextTest appends a build number by itself only on Jenkins, Azure DevOps and GitLab.
 **Reusing a name stops the run** ("Cannot run batch tests with run name ..., name has already been
 used for a different run"), so on GitHub Actions, or for any job that can run twice a day, pass
-`-name` with the CI's run number (from the source). Performance and
+`-name` with the CI's run number (from the source). On GitHub Actions the run number alone isn't
+enough: re-running a failed run keeps `github.run_number` (only `github.run_attempt` goes up), and
+every job of a matrix has the same number. So use
+`-name ${{ github.run_number }}.${{ github.run_attempt }}`, and add the OS (`${{ runner.os }}`)
+if matrix jobs share one repository. Performance and
 memory figures can be added as rows with `historical_report_resources` (texttest-performance). Old
 results are deleted automatically unless `-manualarchive` is given. From the 4.5 docs; the
 `-coll web` step is described in texttest-performance, the rest not tried here.

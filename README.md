@@ -19,6 +19,7 @@ Agentic skills for working with [TextTest](https://texttest.org) and related too
 | `texttest-versions` | Running one suite in variants: versions and base versions, adding a version and getting its results approved, the OS version TextTest adds itself (`home_operating_system`, `.posix`/`.nt` files), approving into the right version, one suite on several platforms, checkouts |
 | `texttest-ci` | Unattended runs on CI: batch mode, exit codes, JUnit/TRX results, keeping sandboxes as artifacts, choosing what a session runs, time limits, parallel runs, the historical HTML report |
 | `texttest-performance` | Checking CPU time, memory and other figures the program reports, with tolerances: measuring, extracting from output, minimums, which machines measure, approving averages, and the batch HTML report over time |
+| `texttest-config-module` | Changing what TextTest itself does for one suite, when the config file and the rig can't: a Python config module that adds options and GUI fields, sets each test's environment from them, and changes which result files count; where it goes, extending `QueueSystemConfig`, the hooks, and checking it |
 | `texttest-video-editing` | Testing video and audio editing programs (ffmpeg-based): small test clips, keeping ffmpeg's stderr meaningful, and a printer that prints a rendered video as text, tuned to pass across platforms and ffmpeg versions |
 
 The examples in the skills come from these public repositories:

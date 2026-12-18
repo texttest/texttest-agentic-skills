@@ -231,16 +231,16 @@ variables: BeeFriendly's `tracing.py` accepts `otlp`, `console` and `none`.
 
 The suite's config module, `texttest/texttest_config_modules/newsletter_config.py`, adds a field to
 the GUI's **Running** tab for each service folder (a folder under `TEXTTEST_HOME` with a `src`
-folder). Each defaults to the service's folder; set it to blank to leave the service out. It does
-three things:
-- `addToOptionGroups` adds the fields (and removes options the suite doesn't use);
-  `getSlaveSwitches` passes them on to the processes that run tests in parallel.
-- Its `TestEnvironmentCreator` turns each chosen service into `SVC_<NAME>=<folder>` in the test's
-  environment. The rig starts only the services with an `SVC_` variable.
-- Its comparator **hides missing result files that belong to services that didn't run**
-  (`users_log`, `db_users_*`, and any `*-mocks` naming a service not run), so a partial run passes
-  instead of failing on every file it didn't make. Approving after a partial run leaves those files
-  as they were.
+folder). Each defaults to the service's folder; set it to blank to leave the service out. Then:
+- Each chosen service becomes `SVC_<NAME>=<folder>` in the test's environment. The rig starts only
+  the services with an `SVC_` variable.
+- **Missing result files that belong to services that didn't run are hidden** (`users_log`,
+  `db_users_*`, and any `*-mocks` naming a service not run), so a partial run passes instead of
+  failing on every file it didn't make. Approving after a partial run leaves those files as they
+  were.
+
+How the module does this, and how to write one like it for another system, is in
+texttest-config-module, which uses this module as its worked example.
 
 From the command line the fields are options named after the service folders, given the folder:
 ```
